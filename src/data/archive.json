@@ -1,7 +1,7 @@
 {
   "schemaVersion": 3,
-  "generatedAt": "2026-12-15T22:32:47.955486+00:00",
-  "sourceDataset": "metabrainz-canonical-index-twenty-recording-test",
+  "generatedAt": "2026-12-15T22:54:39.839039+00:00",
+  "sourceDataset": "musicbrainz-metadata+jazz-search-saved-spotify-matches",
   "recordings": [
     {
       "id": "9c88b45d-5fb2-4fea-9cda-02c5b324ebba",
@@ -130,8 +130,8 @@
       ],
       "reviewStatus": "needs_review",
       "spotify": {
-        "status": "not_found",
-        "note": "MetaBrainz returned no Spotify track ID for this recording MBID."
+        "status": "not_checked",
+        "note": "This exact MusicBrainz recording ID is absent from jazz-search's saved Spotify results. This is not evidence that the recording is unavailable on Spotify."
       },
       "canonicalLookup": {
         "score": 5650873.0,
@@ -220,8 +220,8 @@
       ],
       "reviewStatus": "needs_review",
       "spotify": {
-        "status": "not_found",
-        "note": "MetaBrainz returned no Spotify track ID for this recording MBID."
+        "status": "not_checked",
+        "note": "This exact MusicBrainz recording ID is absent from jazz-search's saved Spotify results. This is not evidence that the recording is unavailable on Spotify."
       },
       "canonicalLookup": {
         "score": 5582940.0,
@@ -330,8 +330,8 @@
       ],
       "reviewStatus": "needs_review",
       "spotify": {
-        "status": "not_found",
-        "note": "MetaBrainz returned no Spotify track ID for this recording MBID."
+        "status": "not_checked",
+        "note": "This exact MusicBrainz recording ID is absent from jazz-search's saved Spotify results. This is not evidence that the recording is unavailable on Spotify."
       },
       "canonicalLookup": {
         "score": 4369131.0,
@@ -481,8 +481,8 @@
       ],
       "reviewStatus": "needs_review",
       "spotify": {
-        "status": "not_found",
-        "note": "MetaBrainz returned no Spotify track ID for this recording MBID."
+        "status": "not_checked",
+        "note": "This exact MusicBrainz recording ID is absent from jazz-search's saved Spotify results. This is not evidence that the recording is unavailable on Spotify."
       },
       "canonicalLookup": {
         "score": 5583780.0,
@@ -587,8 +587,8 @@
       ],
       "reviewStatus": "needs_review",
       "spotify": {
-        "status": "not_found",
-        "note": "MetaBrainz returned no Spotify track ID for this recording MBID."
+        "status": "not_checked",
+        "note": "This exact MusicBrainz recording ID is absent from jazz-search's saved Spotify results. This is not evidence that the recording is unavailable on Spotify."
       },
       "canonicalLookup": {
         "score": 5037892.0,
@@ -677,8 +677,8 @@
       ],
       "reviewStatus": "needs_review",
       "spotify": {
-        "status": "not_found",
-        "note": "MetaBrainz returned no Spotify track ID for this recording MBID."
+        "status": "not_checked",
+        "note": "This exact MusicBrainz recording ID is absent from jazz-search's saved Spotify results. This is not evidence that the recording is unavailable on Spotify."
       },
       "canonicalLookup": {
         "score": 5683684.0,
@@ -814,8 +814,8 @@
       ],
       "reviewStatus": "needs_review",
       "spotify": {
-        "status": "not_found",
-        "note": "MetaBrainz returned no Spotify track ID for this recording MBID."
+        "status": "not_checked",
+        "note": "This exact MusicBrainz recording ID is absent from jazz-search's saved Spotify results. This is not evidence that the recording is unavailable on Spotify."
       },
       "canonicalLookup": {
         "score": 5704376.0,
@@ -896,8 +896,8 @@
       ],
       "reviewStatus": "needs_review",
       "spotify": {
-        "status": "not_found",
-        "note": "MetaBrainz returned no Spotify track ID for this recording MBID."
+        "status": "not_checked",
+        "note": "This exact MusicBrainz recording ID is absent from jazz-search's saved Spotify results. This is not evidence that the recording is unavailable on Spotify."
       },
       "canonicalLookup": {
         "score": 5723691.0,
@@ -1142,8 +1142,8 @@
       ],
       "reviewStatus": "needs_review",
       "spotify": {
-        "status": "not_found",
-        "note": "MetaBrainz returned no Spotify track ID for this recording MBID."
+        "status": "not_checked",
+        "note": "This exact MusicBrainz recording ID is absent from jazz-search's saved Spotify results. This is not evidence that the recording is unavailable on Spotify."
       },
       "canonicalLookup": {
         "score": 5001351.0,
@@ -1264,8 +1264,8 @@
       ],
       "reviewStatus": "needs_review",
       "spotify": {
-        "status": "not_found",
-        "note": "MetaBrainz returned no Spotify track ID for this recording MBID."
+        "status": "not_checked",
+        "note": "This exact MusicBrainz recording ID is absent from jazz-search's saved Spotify results. This is not evidence that the recording is unavailable on Spotify."
       },
       "canonicalLookup": {
         "score": 5702072.0,
@@ -1364,8 +1364,8 @@
       ],
       "reviewStatus": "needs_review",
       "spotify": {
-        "status": "not_found",
-        "note": "MetaBrainz returned no Spotify track ID for this recording MBID."
+        "status": "not_checked",
+        "note": "This exact MusicBrainz recording ID is absent from jazz-search's saved Spotify results. This is not evidence that the recording is unavailable on Spotify."
       },
       "canonicalLookup": {
         "score": 5580004.0,
@@ -1474,8 +1474,8 @@
       ],
       "reviewStatus": "needs_review",
       "spotify": {
-        "status": "not_found",
-        "note": "MetaBrainz returned no Spotify track ID for this recording MBID."
+        "status": "not_checked",
+        "note": "This exact MusicBrainz recording ID is absent from jazz-search's saved Spotify results. This is not evidence that the recording is unavailable on Spotify."
       },
       "canonicalLookup": {
         "score": 4967323.0,
@@ -1556,9 +1556,8 @@
       ],
       "reviewStatus": "needs_review",
       "spotify": {
-        "status": "matched",
-        "trackId": "5YjhxCQuGEU886WG2MRQW3",
-        "source": "MetaBrainz spotify-id-from-mbid"
+        "status": "not_checked",
+        "note": "This exact MusicBrainz recording ID is absent from jazz-search's saved Spotify results. This is not evidence that the recording is unavailable on Spotify."
       },
       "canonicalLookup": {
         "score": 5612209.0,
@@ -1655,8 +1654,8 @@
       ],
       "reviewStatus": "needs_review",
       "spotify": {
-        "status": "not_found",
-        "note": "MetaBrainz returned no Spotify track ID for this recording MBID."
+        "status": "not_checked",
+        "note": "This exact MusicBrainz recording ID is absent from jazz-search's saved Spotify results. This is not evidence that the recording is unavailable on Spotify."
       },
       "canonicalLookup": {
         "score": 5345767.0,
@@ -1765,8 +1764,8 @@
       ],
       "reviewStatus": "needs_review",
       "spotify": {
-        "status": "not_found",
-        "note": "MetaBrainz returned no Spotify track ID for this recording MBID."
+        "status": "not_checked",
+        "note": "This exact MusicBrainz recording ID is absent from jazz-search's saved Spotify results. This is not evidence that the recording is unavailable on Spotify."
       },
       "canonicalLookup": {
         "score": 5673785.0,
@@ -1893,8 +1892,8 @@
       ],
       "reviewStatus": "needs_review",
       "spotify": {
-        "status": "not_found",
-        "note": "MetaBrainz returned no Spotify track ID for this recording MBID."
+        "status": "not_checked",
+        "note": "This exact MusicBrainz recording ID is absent from jazz-search's saved Spotify results. This is not evidence that the recording is unavailable on Spotify."
       },
       "canonicalLookup": {
         "score": 5545067.0,
@@ -2181,9 +2180,8 @@
       ],
       "reviewStatus": "unreviewed",
       "spotify": {
-        "status": "matched",
-        "trackId": "3afeZ81GDy59tATovKyH6Z",
-        "source": "MetaBrainz spotify-id-from-mbid"
+        "status": "not_checked",
+        "note": "This exact MusicBrainz recording ID is absent from jazz-search's saved Spotify results. This is not evidence that the recording is unavailable on Spotify."
       },
       "canonicalLookup": {
         "score": 512685.0,
@@ -2264,8 +2262,8 @@
       ],
       "reviewStatus": "needs_review",
       "spotify": {
-        "status": "not_found",
-        "note": "MetaBrainz returned no Spotify track ID for this recording MBID."
+        "status": "not_checked",
+        "note": "This exact MusicBrainz recording ID is absent from jazz-search's saved Spotify results. This is not evidence that the recording is unavailable on Spotify."
       },
       "canonicalLookup": {
         "score": 5642749.0,
@@ -2400,8 +2398,8 @@
       ],
       "reviewStatus": "needs_review",
       "spotify": {
-        "status": "not_found",
-        "note": "MetaBrainz returned no Spotify track ID for this recording MBID."
+        "status": "not_checked",
+        "note": "This exact MusicBrainz recording ID is absent from jazz-search's saved Spotify results. This is not evidence that the recording is unavailable on Spotify."
       },
       "canonicalLookup": {
         "score": 5550111.0,
@@ -2594,8 +2592,8 @@
       ],
       "reviewStatus": "needs_review",
       "spotify": {
-        "status": "not_found",
-        "note": "MetaBrainz returned no Spotify track ID for this recording MBID."
+        "status": "not_checked",
+        "note": "This exact MusicBrainz recording ID is absent from jazz-search's saved Spotify results. This is not evidence that the recording is unavailable on Spotify."
       },
       "canonicalLookup": {
         "score": 5644824.0,
