@@ -58,13 +58,13 @@ jobs:
           print("Total credits:", sum(len(r["credits"]) for r in archive["recordings"]))
           PY
 
-      - name: Commit generated pilot data to feature branch only
+      - name: Commit generated pilot data to isolated results branch
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add src/data/archive.json jazz-search-style-build-report.json
           git commit -m "Build 20-track pilot with jazz-search-style metadata"
-          git push origin HEAD:jazz-search-style-builder
+          git push origin HEAD:jazz-search-style-results
 
       - name: Upload build report
         if: always()
