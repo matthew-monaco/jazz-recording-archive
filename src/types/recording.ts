@@ -31,6 +31,6 @@ export interface Recording {
   identifiers: { musicbrainz?: string }
   sources: { source: string; sourceId: string; url?: string; note?: string }[]
   reviewStatus: 'unreviewed' | 'needs_review' | 'curated'
-  spotify?: { status: 'not_checked' | 'matched' | 'ambiguous' | 'not_found' | 'not_found_on_spotify' | 'lookup_error'; trackId?: string }
+  spotify?: { status: 'not_checked' | 'matched' | 'ambiguous' | 'not_found' | 'not_found_on_spotify' | 'lookup_error'; trackId?: string; note?: string; source?: string; candidateTrackIds?: string[] }
 }
 export interface ArchiveData { schemaVersion: number; generatedAt: string; sourceDataset?: string; recordings: Recording[]; people: Person[] }
