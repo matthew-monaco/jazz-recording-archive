@@ -180,8 +180,7 @@ export default function App() {
     })
   }, [filteredResults, sortMode, shuffleKey])
   const playableResults = results.flatMap(r => {
-    const candidates = spotifyCandidates(r)
-    const trackId = r.spotify?.trackId || r.spotify?.suggestedTrackId || candidates[0]?.trackId
+    const trackId = r.spotify?.status === 'matched' ? r.spotify.trackId : undefined
     return trackId ? [{ trackId, title: r.title }] : []
   })
   const activeTrackIndex = activeSpotify ? playableResults.findIndex(t => t.trackId === activeSpotify.trackId) : -1
@@ -286,16 +285,19 @@ export default function App() {
               {r.recordingDateCandidates.length>0 && <p><strong>Unverified date clues:</strong> {r.recordingDateCandidates.map(x=>x.value).join(', ')}</p>}
               {otherCredits.length>0 && <><p><strong>Other credits:</strong></p><ul>{otherCredits.map(c=><li key={c.person.id}>{personLabel(c.person)} — {c.roles.join(', ')}{c.candidate?' · unreviewed candidate':''}</li>)}</ul></>}
               {production.length>0 && <><p><strong>Production credits (less prominent):</strong></p><ul>{production.map(c=><li key={c.person.id}>{personLabel(c.person)} — {c.roles.join(', ')}</li>)}</ul></>}
-              {r.spotify?.status === 'not_found' && <p><strong>Spotify lookup:</strong> {r.spotify.note || 'No Spotify track ID was returned by MetaBrainz. This does not prove that no suitable track exists on Spotify.'}</p>}
-              {candidates.length>1 && <><p><strong>Spotify candidates — candidate 1 selected for playback</strong></p><ol className="spotify-candidate-list">{candidates.map(c=><li key={c.trackId}><a href={'https://open.spotify.com/track/'+c.trackId} target="_blank" rel="noreferrer">Candidate {c.confidenceRank}{c.confidenceRank===1?' · selected':''} · Open in Spotify</a></li>)}</ol><p className="hint">{r.spotify?.rankingMethod || 'MetaBrainz returns candidates in matching-confidence order; numeric scores are not exposed by the service.'}</p></>}
+              {r.identifiers.isrcs?.length ? <p><strong>ISRC:</strong> {r.identifiers.isrcs.join(', ')}</p> : null}
+              {r.spotify && <p><strong>Spotify matching:</strong> {r.spotify.status.replace(/_/g, ' ')}{r.spotify.matchMethod ? ' · ' + r.spotify.matchMethod.replace(/_/g, ' ') : ''}{r.spotify.checkedAt ? ' · checked ' + new Date(r.spotify.checkedAt).toLocaleDateString() : ''}{r.spotify.market ? ' · market ' + r.spotify.market : ''}</p>}
+              {r.spotify?.note && <p>{r.spotify.note}</p>}
+              {r.spotify?.isrcNote && <p><strong>ISRC lookup note:</strong> {r.spotify.isrcNote}</p>}
+              {candidates.length>0 && r.spotify?.status === 'ambiguous' && <><p><strong>Spotify candidates — manual review required</strong></p><ol className="spotify-candidate-list">{candidates.map(c=><li key={c.trackId}><a href={'https://open.spotify.com/track/'+c.trackId} target="_blank" rel="noreferrer">Candidate {c.confidenceRank} · Open in Spotify</a>{typeof c.score === 'number' ? ' · score ' + c.score : ''}{c.evidence?.length ? <span> · {c.evidence.join('; ')}</span> : null}</li>)}</ol><p className="hint">No candidate is selected for playback until the evidence is strong enough for automatic acceptance.</p></>}
               <p className="source-line">Sources: {r.sources.map(s=>s.source).filter((v,i,a)=>a.indexOf(v)===i).join(' · ')} · <a href={'https://musicbrainz.org/recording/'+r.id} target="_blank" rel="noreferrer">Open MusicBrainz recording</a> · status: {r.reviewStatus}</p>
             </div>}
           </div>
           <div className="spotify">
-            {((r.spotify?.status === 'matched' && r.spotify.trackId) || (r.spotify?.status === 'ambiguous' && (r.spotify.suggestedTrackId || candidates[0]?.trackId))) ? <button className="spotify-play" disabled={!spotifyReady} onClick={() => selectSpotifyTrack({trackId: r.spotify?.trackId || r.spotify?.suggestedTrackId || candidates[0].trackId, title: r.title})}>{activeSpotify?.trackId === (r.spotify?.trackId || r.spotify?.suggestedTrackId || candidates[0]?.trackId) && spotifyPlaying ? 'Ⅱ Pause' : '▶ Play'}</button> :
-              (r.spotify?.status === 'not_found' || r.spotify?.status === 'not_found_on_spotify') ? <span className="spotify-missing">No ID in MetaBrainz mapping</span> :
-              (r.spotify?.status === 'ambiguous') ? <span className="spotify-error">Best-ranked Spotify candidate selected</span> :
-              (r.spotify?.status === 'lookup_error') ? <span className="spotify-error">Spotify lookup unavailable</span> : <span>Spotify not checked</span>}
+            {r.spotify?.status === 'matched' && r.spotify.trackId ? <button className="spotify-play" disabled={!spotifyReady} onClick={() => selectSpotifyTrack({trackId: r.spotify!.trackId!, title: r.title})}>{activeSpotify?.trackId === r.spotify.trackId && spotifyPlaying ? 'Ⅱ Pause' : '▶ Play'}</button> :
+              r.spotify?.status === 'ambiguous' ? <span className="spotify-error">Review Spotify candidates</span> :
+              (r.spotify?.status === 'not_found' || r.spotify?.status === 'not_found_on_spotify') ? <span className="spotify-missing">No suitable Spotify match</span> :
+              r.spotify?.status === 'lookup_error' ? <span className="spotify-error">Spotify search needs retry</span> : <span>Spotify not checked</span>}
           </div>
         </article>
       })}
