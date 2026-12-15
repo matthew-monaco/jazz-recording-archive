@@ -27,6 +27,7 @@ RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 DATE_RE = re.compile(r"(?<!\d)(18\d{2}|19\d{2}|20\d{2})(?:[-/](0?[1-9]|1[0-2])(?:[-/](0?[1-9]|[12]\d|3[01]))?)?(?!\d)")
 last_request_at = 0.0
 artist_cache = {}
+work_cache = {}
 
 
 def request_json(session, url, params=None):
@@ -86,10 +87,63 @@ def get_artist_detail(session, mbid):
 
 
 def get_work_detail(session, mbid):
-    return request_json(
-        session, f"{API}/work/{mbid}",
-        {"fmt": "json", "inc": "artist-rels"},
-    )
+    if mbid not in work_cache:
+        work_cache[mbid] = request_json(
+            session, f"{API}/work/{mbid}",
+            {"fmt": "json", "inc": "artist-rels"},
+        )
+    return work_cache[mbid]
+
+
+def person_biography(session, mbid):
+    """Return source-supplied identity and life dates for any linked artist."""
+    if not mbid:
+        return {}
+    detail = get_artist_detail(session, mbid)
+    life = detail.get("life-span") or {}
+    return {
+        "musicbrainzArtistId": mbid,
+        "birthDate": life.get("begin"),
+        "deathDate": life.get("end"),
+        "lifeSpanEnded": life.get("ended"),
+        "biographyDateStatus": "source_supplied" if life.get("begin") or life.get("end") else "unknown",
+        "personDisambiguation": detail.get("disambiguation"),
+        "artistLookupError": detail.get("_lookupError"),
+    }
+
+
+def grouped_personnel_candidates(rows):
+    """Group same-person credits while preserving raw relationship evidence."""
+    grouped = {}
+    for row in rows:
+        mbid = row.get("musicbrainzArtistId")
+        key = mbid or (row.get("personName") or "").casefold()
+        if not key:
+            continue
+        if key not in grouped:
+            grouped[key] = {
+                "musicbrainzArtistId": mbid,
+                "personName": row.get("personName"),
+                "birthDate": row.get("birthDate"),
+                "deathDate": row.get("deathDate"),
+                "biographyDateStatus": row.get("biographyDateStatus", "unknown"),
+                "personDisambiguation": row.get("personDisambiguation"),
+                "instrumentCandidates": [],
+                "otherRelationshipTypes": [],
+                "sourceRelationshipRows": [],
+                "status": "grouped_candidate_requires_review",
+            }
+        item = grouped[key]
+        item["sourceRelationshipRows"].append(row)
+        relation_type = (row.get("relationshipType") or "").casefold()
+        attributes = row.get("attributes") or []
+        if relation_type == "instrument":
+            for attribute in attributes:
+                if attribute and attribute not in item["instrumentCandidates"]:
+                    item["instrumentCandidates"].append(attribute)
+        elif relation_type and relation_type not in item["otherRelationshipTypes"]:
+            item["otherRelationshipTypes"].append(relation_type)
+    return list(grouped.values())
 
 
 def artist_credit_rows(row, session):
@@ -195,6 +249,7 @@ def main():
                                             "workTitle": work.get("title"),
                                             "musicbrainzArtistId": person.get("id"),
                                             "personName": person.get("name"),
+                                            **person_biography(session, person.get("id")),
                                             "relationshipType": work_relation.get("type"),
                                             "attributes": work_relation.get("attributes", []),
                                             "source": "MusicBrainz work artist relationship",
@@ -211,6 +266,7 @@ def main():
                         person_relationships.append({
                             "musicbrainzArtistId": person.get("id"),
                             "personName": person.get("name"),
+                            **person_biography(session, person.get("id")),
                             "relationshipType": relation.get("type"),
                             "attributes": relation.get("attributes", []),
                             "direction": relation.get("direction"),
@@ -218,6 +274,7 @@ def main():
                             "status": "candidate_personnel_credit_requires_review",
                         })
 
+                grouped_personnel = grouped_personnel_candidates(person_relationships)
                 disambiguation = merged.get("disambiguation")
                 records[mbid] = {
                     "musicbrainzRecordingId": mbid,
@@ -232,6 +289,7 @@ def main():
                     "artistCredits": credits,
                     "workRelationshipCandidates": work_relationships,
                     "recordingPersonRelationshipCandidates": person_relationships,
+                    "groupedPersonnelCandidates": grouped_personnel,
                     "workCreditCandidates": work_credit_candidates,
                     "musicbrainzFirstReleaseDate": merged.get("first-release-date"),
                     "recordingDate": {
@@ -253,6 +311,8 @@ def main():
                         "Artist credits are not a complete session-musician or instrument-credit list.",
                         "Artist life-span dates are source-supplied biographical data, not independently verified here.",
                         "Recording artist relationships are candidates, not automatically complete session personnel or instrument credits.",
+                        "Grouped personnel are convenience groupings; inspect sourceRelationshipRows and do not treat candidate instruments as verified without review.",
+                        "Non-instrument relationships are retained separately and are not presented as instruments.",
                         "Work artist relationships are candidates; composer/lyricist roles must be checked before being treated as definitive.",
                         "First release date is not the recording date.",
                         "Release editions and reissues do not independently establish the earliest historical release.",
@@ -279,6 +339,10 @@ def main():
         "enrichmentSummary": {
             "uniqueArtistLookups": len(artist_cache),
             "artistLookupsWithErrors": sum(bool(v.get("_lookupError")) for v in artist_cache.values()),
+            "uniqueWorkLookups": len(work_cache),
+            "workLookupsWithErrors": sum(bool(v.get("_lookupError")) for v in work_cache.values()),
+            "secondaryPeopleEnriched": "birth/death dates and disambiguation attached where MusicBrainz artist lookup succeeds",
+            "personnelGroupingPolicy": "grouped by MusicBrainz artist ID; only relationshipType=instrument contributes to instrumentCandidates; all original relationship rows retained",
             "dateCandidatePolicy": "disambiguation text is retained only as unverified candidate evidence",
         },
         "records": list(records.values()),
