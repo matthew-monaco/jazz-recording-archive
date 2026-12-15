@@ -127,7 +127,7 @@ def download_canonical_dump(session, output_path):
     print(f"Saved canonical snapshot to {output_path} ({output_path.stat().st_size:,} bytes)", flush=True)
 
 
-def build_canonical_index(archive_path, index_path):
+def build_canonical_index(archive_path, index_path, snapshot_run_id):
     """Build a compact, reusable SQLite lookup index from the canonical dump."""
     archive_path, index_path = Path(archive_path), Path(index_path)
     if not archive_path.is_file():
@@ -142,6 +142,16 @@ def build_canonical_index(archive_path, index_path):
         connection.execute("PRAGMA synchronous=OFF")
         connection.execute("PRAGMA temp_store=MEMORY")
         connection.execute("PRAGMA cache_size=-200000")
+        connection.execute("""
+            CREATE TABLE index_metadata (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            )
+        """)
+        connection.executemany(
+            "INSERT INTO index_metadata (key, value) VALUES (?, ?)",
+            [("index_version", "1"), ("snapshot_run_id", str(snapshot_run_id))],
+        )
         connection.execute("""
             CREATE TABLE canonical_recordings (
                 title_norm TEXT NOT NULL,
@@ -209,7 +219,7 @@ def build_canonical_index(archive_path, index_path):
         connection.close()
 
 
-def canonical_batch_lookup(index_path):
+def canonical_batch_lookup(index_path, expected_snapshot_run_id):
     """Resolve target pairs from the reusable SQLite index."""
     targets = {(norm(title), norm_artist(artist)): (title, artist) for title, artist in TARGETS}
     matches = {key: [] for key in targets}
@@ -218,6 +228,14 @@ def canonical_batch_lookup(index_path):
         raise FileNotFoundError(f"Canonical lookup index not found: {index_path}")
     connection = sqlite3.connect(f"file:{index_path.resolve()}?mode=ro", uri=True)
     try:
+        metadata = dict(connection.execute("SELECT key, value FROM index_metadata").fetchall())
+        if metadata.get("index_version") != "1":
+            raise RuntimeError("Canonical lookup index has an unsupported version; rebuild it.")
+        if metadata.get("snapshot_run_id") != str(expected_snapshot_run_id):
+            raise RuntimeError(
+                f"Canonical index belongs to snapshot run {metadata.get('snapshot_run_id')}, "
+                f"not requested snapshot run {expected_snapshot_run_id}."
+            )
         for key, (title, artist) in targets.items():
             rows = connection.execute("""
                 SELECT recording_mbid, recording_name, score
@@ -343,6 +361,7 @@ def main():
     parser.add_argument('--snapshot', default='canonical-snapshot.tar.zst')
     parser.add_argument('--index', default='canonical-index.sqlite')
     parser.add_argument('--build-index-only', action='store_true')
+    parser.add_argument('--snapshot-run-id', default='49649532947')
     args = parser.parse_args()
     session = requests.Session()
     session.headers.update({"User-Agent": UA, "Accept": "application/json"})
@@ -350,7 +369,7 @@ def main():
         download_canonical_dump(session, args.snapshot)
         return
     if args.build_index_only:
-        build_canonical_index(args.snapshot, args.index)
+        build_canonical_index(args.snapshot, args.index, args.snapshot_run_id)
         return
 
     archive_path = Path("src/data/archive.json")
@@ -360,7 +379,7 @@ def main():
     people = {}
     recordings = {}
 
-    canonical_rows = canonical_batch_lookup(args.index)
+    canonical_rows = canonical_batch_lookup(args.index, args.snapshot_run_id)
     generated = []
     for row in canonical_rows:
         mbid = row.get("recording_mbid") or row.get("recording_id")
