@@ -184,9 +184,9 @@ def spotify_fuzzy_candidates(session, token, recording):
     credits = [c.get("name") for c in recording.get("artistCredits", []) if c.get("name")]
     if not title or not credits:
         return {"status": "not_searchable", "candidates": []}
-    base = re.sub(r"\\s*[[(].*?[)\\]]\\s*", " ", title)
-    base = re.sub(r"\\b(remaster(?:ed)?|mono|stereo|live|take\\s*\\d+|alternate take|edit|version)\\b", " ", base, flags=re.I)
-    base = re.sub(r"\\s+", " ", base).strip() or title
+    base = re.sub(r"\s*[[(].*?[)\]]\s*", " ", title)
+    base = re.sub(r"\b(remaster(?:ed)?|mono|stereo|live|take\s*\d+|alternate take|edit|version)\b", " ", base, flags=re.I)
+    base = re.sub(r"\s+", " ", base).strip() or title
     artist = credits[0]
     query = f'track:"{base}" artist:"{artist}"'
     response = None
