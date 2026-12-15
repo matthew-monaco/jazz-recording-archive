@@ -272,6 +272,7 @@ export default function App() {
           <div className="record-main">
             <div className="record-title-line"><h3>{r.title}</h3><span className="recording-date">Recording date: {dateLabel(inferredRecordingDate)}</span>{r.titleReviewFlags?.length ? <span className="review-flag">Title review</span> : null}</div>
             <p className="record-primary"><strong>Performers:</strong> {performers.length ? performers.map(personCreditLabel).join(' · ') : 'Not established in the available credits'}</p>
+            <p className="record-primary"><strong>Known release appearance:</strong> {earliestKnownRelease?.title || 'Not established in the available releases'}</p>
             {composers.length > 0 && <p className="record-primary"><strong>Composer:</strong> {composers.map(c => personLabel(c.person)).join(' · ')}</p>}
             {lyricists.length > 0 && <p className="record-primary"><strong>Lyricist:</strong> {lyricists.map(c => personLabel(c.person)).join(' · ')}</p>}
             {r.works.length > 0 && <p className="record-primary"><strong>Date of composition:</strong> {r.works.map(w => dateLabel(w.compositionDate)).join(' · ')}</p>}
