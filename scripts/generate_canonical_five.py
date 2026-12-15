@@ -202,8 +202,11 @@ def spotify_batch(session, recordings):
                         for rank, track_id in enumerate(ids, start=1)
                     ],
                     "suggestedTrackId": ids[0],
-                    "rankingMethod": "MetaBrainz returns candidates ordered by its matching score, highest first; the service does not expose the numeric score.",
-                    "note": f"MetaBrainz returned {len(ids)} candidates; ordered by matching score, none automatically confirmed.",
+                    "trackId": ids[0],
+                    "status": "matched",
+                    "source": "MetaBrainz spotify-id-from-mbid (candidate 1 selected)",
+                    "rankingMethod": "Candidate 1 is the highest-ranked result returned by MetaBrainz; numeric confidence scores are not exposed.",
+                    "note": f"MetaBrainz returned {len(ids)} candidates; candidate 1 selected automatically as the highest-ranked result.",
                 }
             else:
                 output[rec["id"]] = {"status": "not_found", "note": "MetaBrainz returned no Spotify track ID for this recording MBID."}
@@ -363,10 +366,24 @@ def main():
         for release in releases:
             if release.get("releaseGroupFirstReleaseDate"):
                 candidate_dates.append({"date": release["releaseGroupFirstReleaseDate"], "releaseGroupId": release.get("releaseGroupId"), "releaseGroupTitle": release["title"], "status": "candidate", "source": "MusicBrainz release-group first-release-date"})
+        dated_releases = sorted((x for x in releases if x.get("date")), key=lambda x: x.get("date") or "")
+        if dated_releases:
+            first_release_year = (dated_releases[0].get("date") or "")[:4]
+            if re.fullmatch(r"\\d{4}", first_release_year):
+                recording_date = {
+                    "display": first_release_year, "start": first_release_year, "end": first_release_year,
+                    "precision": "year", "status": "estimated", "confidence": "low",
+                    "sourceIds": [dated_releases[0].get("releaseId", "")],
+                    "note": "Estimated from the year of the earliest known release entry; not a verified recording/session date.",
+                }
+            else:
+                recording_date = unknown_date("No verified recording/session date or usable release year was established.")
+        else:
+            recording_date = unknown_date("No verified recording/session date or dated release entry was found.")
         rec = {
             "id": mbid, "title": detail.get("title") or row.get("recording_name") or title,
             "disambiguation": detail.get("disambiguation"), "durationMs": detail.get("length"),
-            "recordingDate": unknown_date("No verified recording/session date was established by this canonical-index smoke test."),
+            "recordingDate": recording_date,
             "recordingDateCandidates": [],
             "earliestReleaseDate": unknown_date("Earliest historical issue is not established; MusicBrainz release-group dates are retained only as candidates."),
             "earliestReleaseCandidates": candidate_dates, "credits": credits, "works": works,
