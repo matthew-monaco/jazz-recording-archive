@@ -60,7 +60,7 @@ def norm(value):
 
 
 def norm_artist(value):
-    return re.sub(r'^the\\s+', '', norm(value))
+    return re.sub(r'^the\s+', '', norm(value))
 
 
 def request_json(session, method, url, *, json_body=None, params=None, mb_rate_limit=False):
