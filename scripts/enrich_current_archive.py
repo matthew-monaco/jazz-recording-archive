@@ -63,7 +63,7 @@ def ensure_person(session, people, artist):
         "id": pid, "name": artist.get("name") or "Unknown artist",
         "aliases": [], "identifiers": {"musicbrainz": pid},
     })
-    if not entry.get("birthDate") and not entry.get("deathDate"):
+    if not entry.get("birthDate") or "deathDate" not in entry:
         detail = request_json(session, f"{MB}/artist/{pid}", {"fmt": "json", "inc": "aliases"})
         life = detail.get("life-span") or {}
         entry["name"] = detail.get("name") or entry.get("name")
