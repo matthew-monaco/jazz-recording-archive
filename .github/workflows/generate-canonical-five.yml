@@ -1,0 +1,44 @@
+name: Generate and publish five recordings from canonical MusicBrainz data
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: jazz-canonical-five-recording-test
+  cancel-in-progress: false
+
+jobs:
+  generate-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install dependency
+        run: python -m pip install requests
+
+      - name: Validate generator syntax
+        run: python -m py_compile scripts/generate_canonical_five.py
+
+      - name: Generate exactly five recordings from the canonical dataset index
+        run: python scripts/generate_canonical_five.py
+
+      - name: Commit and deploy updated archive
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/data/archive.json
+          git commit -m "Add five canonical MusicBrainz recording test"
+          git push
+          gh workflow run deploy.yml --ref main
