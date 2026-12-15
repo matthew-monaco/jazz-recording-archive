@@ -44,6 +44,8 @@ jobs:
           test -n "$INPUT"
           python scripts/convert_musicbrainz_to_archive.py "$INPUT"
       - name: Commit refreshed website dataset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
