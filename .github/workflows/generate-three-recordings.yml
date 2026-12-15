@@ -26,6 +26,9 @@ jobs:
       - name: Install dependency
         run: python -m pip install requests
 
+      - name: Validate generator syntax
+        run: python -m py_compile scripts/generate_three_recordings.py
+
       - name: Generate exactly three and merge into site archive
         run: python scripts/generate_three_recordings.py
 
