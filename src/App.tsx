@@ -186,7 +186,7 @@ export default function App() {
           .sort((a,b) => Number(b.roles.includes('artist credit') || b.roles.includes('album artist')) - Number(a.roles.includes('artist credit') || a.roles.includes('album artist')))
         const composers = credits.filter(c => c.roles.includes('composer'))
         const lyricists = credits.filter(c => c.roles.includes('lyricist'))
-        const production = credits.filter(c => c.roles.some(role => ['producer','recording engineer','engineer','mix','mastering'].some(x => role.includes(x))))
+        const production = credits.filter(c => c.roles.some(role => ['producer','recording','recording engineer','engineer','mix','mastering'].some(x => role.includes(x))))
         const displayed = new Set([...performers, ...composers, ...lyricists, ...production])
         const otherCredits = credits.filter(c => !displayed.has(c))
         const candidates = spotifyCandidates(r)
