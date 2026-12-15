@@ -125,7 +125,22 @@ def canonical_batch_lookup(session):
                     source = archive.extractfile(member)
                     if source is None:
                         raise RuntimeError("Could not read canonical CSV member from dump")
-                    text_stream = io.TextIOWrapper(source, encoding="utf-8", newline="")
+                    class NonSeekableReader(io.RawIOBase):
+                        def readable(self):
+                            return True
+
+                        def readinto(self, buffer):
+                            chunk = source.read(len(buffer))
+                            if not chunk:
+                                return 0
+                            buffer[:len(chunk)] = chunk
+                            return len(chunk)
+
+                    # tarfile's streaming member reader delegates seekable()
+                    # to its internal stream, which does not implement it.
+                    # Wrap it in a normal non-seekable RawIOBase for TextIOWrapper.
+                    buffered_source = io.BufferedReader(NonSeekableReader())
+                    text_stream = io.TextIOWrapper(buffered_source, encoding="utf-8", newline="")
                     rows_seen = 0
                     for row in csv.DictReader(text_stream):
                         rows_seen += 1
