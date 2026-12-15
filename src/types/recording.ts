@@ -20,17 +20,22 @@ export interface ReleaseReference {
   releaseGroupId?: string | null; releaseGroupFirstReleaseDate?: string | null
   country?: string | null; status?: string | null
 }
+export interface WorkReference {
+  id: string; title: string; composerIds?: string[]; lyricistIds?: string[]
+  compositionDate?: HistoricalDate; firstReleaseDate?: string | null
+}
+export interface SpotifyCandidate { trackId: string; confidenceRank: number; rankingSource?: string }
 export interface Recording {
   id: string; title: string; disambiguation?: string; titleReviewFlags?: string[]
   durationMs?: number; recordingDate: HistoricalDate
   recordingDateCandidates: { value: string; precision: string; status: string; note?: string }[]
   earliestReleaseDate: HistoricalDate
   earliestReleaseCandidates: { date: string; releaseGroupId?: string; releaseGroupTitle?: string; status: string; source?: string }[]
-  credits: RecordingCredit[]; works: { id: string; title: string }[]
+  credits: RecordingCredit[]; works: WorkReference[]
   genres: string[]; styles: string[]; releases: ReleaseReference[]
   identifiers: { musicbrainz?: string }
   sources: { source: string; sourceId: string; url?: string; note?: string }[]
   reviewStatus: 'unreviewed' | 'needs_review' | 'curated'
-  spotify?: { status: 'not_checked' | 'matched' | 'ambiguous' | 'not_found' | 'not_found_on_spotify' | 'lookup_error'; trackId?: string; note?: string; source?: string; candidateTrackIds?: string[] }
+  spotify?: { status: 'not_checked' | 'matched' | 'ambiguous' | 'not_found' | 'not_found_on_spotify' | 'lookup_error'; trackId?: string; note?: string; source?: string; candidateTrackIds?: string[]; candidateMatches?: SpotifyCandidate[]; rankingMethod?: string }
 }
 export interface ArchiveData { schemaVersion: number; generatedAt: string; sourceDataset?: string; recordings: Recording[]; people: Person[] }
