@@ -14,6 +14,14 @@ cross-source validation artifact so we can evaluate evidence quality before scal
 4. Select **Run workflow**.
 5. When complete, download the **jazz-evidence-validation** artifact.
 
+Before running, create a Spotify app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard)
+and add its credentials to this GitHub repository as Actions secrets named
+`SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET` (Settings → Secrets and variables
+→ Actions → New repository secret). The workflow uses Spotify's Client Credentials
+flow for public catalogue search; the client secret stays in GitHub Actions and is
+never sent to the website. Spotify API failures stop the run rather than being
+misreported as tracks not found.
+
 The workflow is manual only. It does not write to the live website, modify
 `src/data/archive.json`, or commit generated data.
 
@@ -29,6 +37,7 @@ The workflow is manual only. It does not write to the live website, modify
   Birth/death dates are retained as person candidates, not automatically verified facts.
 - Searches the Library of Congress catalogue for each recording title and credited artist.
   Search hits are candidates only; they are not automatically linked to a recording or take.
+- Searches Spotify for each sampled recording during generation and stores either a Spotify track ID or an explicit `not_found_on_spotify` status. The match requires an exact normalized title and at least one exact credited-artist name; where MusicBrainz duration is available, Spotify duration must be within 10 seconds. Ambiguous results are not guessed.
 - Records source roles, licence cautions, errors, limitations and review states.
 
 ## Source policy in this first version
@@ -40,6 +49,7 @@ The workflow is manual only. It does not write to the live website, modify
 | Library of Congress | Historical catalogue search candidates | Check item-level rights; catalogue search is not proof of a performance match |
 | DAHR | Planned historical session/master evidence | Do not bulk-copy or scrape until reuse and access terms are clear |
 | Discogs | Planned release/edition corroboration | API and dump terms differ; no persistent API bulk ingestion in this version |
+| Spotify | Track-ID cross-reference | Public catalogue search via Client Credentials; retain only the requested track ID and minimal match status, subject to Spotify Developer Terms |
 
 ## Evidence model
 
