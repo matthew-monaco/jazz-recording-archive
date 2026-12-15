@@ -27,6 +27,12 @@ function creditsFor(r: Recording, people: Person[]): CreditView[] {
   }
   return [...grouped.values()].map(x => ({ person: x.person, roles: [...x.roles], instruments: [...x.instruments], candidate: x.candidate }))
 }
+function sortDateValue(r: Recording): number | null {
+  const known = r.recordingDate?.status !== 'unknown' ? r.recordingDate?.display?.match(/^\\d{4}/)?.[0] : null
+  if (known) return Number(known)
+  const releaseDates = r.releases.map(x => x.date).filter((x): x is string => Boolean(x)).sort()
+  return releaseDates.length ? Number(releaseDates[0].slice(0, 4)) : null
+}
 function dateLabel(date?: Recording['recordingDate']): string {
   if (!date || date.status === 'unknown' || !date.display) return 'Unknown'
   return date.display + (date.status === 'estimated' ? ' (estimated)' : date.status === 'documented' ? ' (documented)' : '')
@@ -135,6 +141,8 @@ export default function App() {
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [instrument, setInstrument] = useState('')
+  const [sortMode, setSortMode] = useState<'shuffle'|'az'|'chronological'>('az')
+  const [shuffleKey, setShuffleKey] = useState(0)
   const [expanded, setExpanded] = useState<string[]>([])
   const [activeSpotify, setActiveSpotify] = useState<{trackId:string;title:string}|null>(null)
   const [spotifyPlaying, setSpotifyPlaying] = useState(false)
@@ -147,10 +155,27 @@ export default function App() {
     return q ? data.people.filter(p => performerIds.has(p.id) && [p.name, ...p.aliases].some(n => n.toLocaleLowerCase().includes(q))).sort((a,b) => a.name.localeCompare(b.name)).slice(0,12) : []
   }, [performerQuery])
   const instruments = useMemo(() => [...new Set(data.recordings.flatMap(r => r.credits.flatMap(c => c.instruments)))].sort(), [])
-  const results = useMemo(() => filterRecordings(data.recordings, data.people, {
+  const filteredResults = useMemo(() => filterRecordings(data.recordings, data.people, {
     songTitle, composer: composerQuery, lyricist: lyricistQuery, performer: performerQuery, allPersonIds: andPeople, anyPersonIds: orPeople, excludedPersonIds: notPeople,
     instrument, genre: '', recordingFrom: from ? Number(from) : null, recordingTo: to ? Number(to) : null,
   }), [songTitle,composerQuery,lyricistQuery,performerQuery,andPeople,orPeople,notPeople,instrument,from,to])
+  const results = useMemo(() => {
+    const sorted = [...filteredResults]
+    if (sortMode === 'shuffle') {
+      let seed = (shuffleKey + 1) * 2654435761
+      const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296 }
+      for (let i = sorted.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [sorted[i], sorted[j]] = [sorted[j], sorted[i]] }
+      return sorted
+    }
+    if (sortMode === 'az') return sorted.sort((a,b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id))
+    return sorted.sort((a,b) => {
+      const da = sortDateValue(a), db = sortDateValue(b)
+      if (da === null && db === null) return a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id)
+      if (da === null) return 1
+      if (db === null) return -1
+      return da - db || a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id)
+    })
+  }, [filteredResults, sortMode, shuffleKey])
   const playableResults = results.flatMap(r => {
     const candidates = spotifyCandidates(r)
     const trackId = r.spotify?.trackId || r.spotify?.suggestedTrackId || candidates[0]?.trackId
@@ -219,6 +244,11 @@ export default function App() {
       {(from || to) && <p className="hint">Year filters use verified recording dates only. This pilot has no confirmed recording dates, so year-filtered searches may return no results.</p>}
     </section>
     <section className="results"><div className="results-heading"><h2>Recordings</h2><span>{results.length} of {data.recordings.length}</span></div>
+      <div className="sort-toolbar"><span>Sort results</span><div className="sort-toggle" role="group" aria-label="Sort recordings">
+        <button type="button" className={sortMode === 'shuffle' ? 'active' : ''} aria-pressed={sortMode === 'shuffle'} onClick={() => { setSortMode('shuffle'); setShuffleKey(x => x + 1) }}>Shuffle</button>
+        <button type="button" className={sortMode === 'az' ? 'active' : ''} aria-pressed={sortMode === 'az'} onClick={() => setSortMode('az')}>A–Z</button>
+        <button type="button" className={sortMode === 'chronological' ? 'active' : ''} aria-pressed={sortMode === 'chronological'} onClick={() => setSortMode('chronological')}>Chronological</button>
+      </div></div>
       {!results.length ? <div className="empty">No recordings match these filters. Try removing a person or date constraint.</div> : results.map(r => {
         const credits = creditsFor(r, data.people)
         const performerRoles = ['artist credit','instrument','vocal','performer','performing','album artist']
