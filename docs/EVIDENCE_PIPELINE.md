@@ -37,7 +37,8 @@ The workflow is manual only. It does not write to the live website, modify
   Birth/death dates are retained as person candidates, not automatically verified facts.
 - Searches the Library of Congress catalogue for each recording title and credited artist.
   Search hits are candidates only; they are not automatically linked to a recording or take.
-- Searches Spotify for each sampled recording during generation and stores either a Spotify track ID or an explicit `not_found_on_spotify` status. The match requires an exact normalized title and at least one exact credited-artist name; where MusicBrainz duration is available, Spotify duration must be within 10 seconds. Ambiguous results are not guessed.
+- Searches Spotify for each sampled recording during generation and stores either a strict Spotify track ID or an explicit `not_found_on_spotify` status. The strict match requires an exact normalized title and at least one exact credited-artist name; where MusicBrainz duration is available, Spotify duration must be within 10 seconds.
+- Runs a separate fuzzy-match experiment for every recording. It strips common title annotations, searches with the primary credited artist, and ranks up to five candidates by normalized title and artist similarity. Candidate track IDs and scores are stored separately and are never promoted to confirmed matches; human review is required.
 - Records source roles, licence cautions, errors, limitations and review states.
 
 ## Source policy in this first version
