@@ -42,7 +42,8 @@ function spotifyCandidates(r: Recording): SpotifyCandidate[] {
 
 type SpotifyPlaybackState = { isPaused: boolean }
 type SpotifyEmbedController = {
-  togglePlay: () => void
+  play: () => void
+  pause: () => void
   destroy: () => void
   addListener: (event: string, listener: (event: { data: SpotifyPlaybackState }) => void) => void
 }
@@ -102,7 +103,7 @@ function SpotifyTrackControl({ trackId, title }: { trackId: string; title: strin
     }
   }, [trackId])
   return <div className="spotify-control">
-    <button className="spotify-play" disabled={!ready} onClick={() => controller.current?.togglePlay()}>{!ready ? 'Preparing Spotify…' : playing ? 'Ⅱ Pause' : '▶ Play'}</button>
+    <button className="spotify-play" disabled={!ready} onClick={() => playing ? controller.current?.pause() : controller.current?.play()}>{!ready ? 'Preparing Spotify…' : playing ? 'Ⅱ Pause' : '▶ Play'}</button>
     <div className="spotify-player-host" ref={mount} aria-label={'Spotify player for ' + title} />
     {failed && <a className="spotify-open-link" href={'https://open.spotify.com/track/' + trackId} target="_blank" rel="noreferrer">Open in Spotify</a>}
   </div>
@@ -180,19 +181,24 @@ export default function App() {
     <section className="results"><div className="results-heading"><h2>Recordings</h2><span>{results.length} of {data.recordings.length}</span></div>
       {!results.length ? <div className="empty">No recordings match these filters. Try removing a person or date constraint.</div> : results.map(r => {
         const credits = creditsFor(r, data.people)
-        const artists = credits.filter(c => c.roles.includes('artist credit'))
-        const performers = credits.filter(c => c.roles.some(role => ['instrument','vocal','performer','performing'].includes(role)))
+        const performerRoles = ['artist credit','instrument','vocal','performer','performing','album artist']
+        const performers = credits.filter(c => c.roles.some(role => performerRoles.includes(role)))
+          .sort((a,b) => Number(b.roles.includes('artist credit') || b.roles.includes('album artist')) - Number(a.roles.includes('artist credit') || a.roles.includes('album artist')))
         const composers = credits.filter(c => c.roles.includes('composer'))
         const lyricists = credits.filter(c => c.roles.includes('lyricist'))
-        const production = credits.filter(c => c.roles.some(role => ['producer','recording','recording engineer','engineer','mix','mastering'].some(x => role.includes(x))))
-        const displayed = new Set([...artists, ...performers, ...composers, ...lyricists, ...production])
+        const production = credits.filter(c => c.roles.some(role => ['producer','recording engineer','engineer','mix','mastering'].some(x => role.includes(x))))
+        const displayed = new Set([...performers, ...composers, ...lyricists, ...production])
         const otherCredits = credits.filter(c => !displayed.has(c))
         const candidates = spotifyCandidates(r)
         const open = expanded.includes(r.id)
+        const releaseEntries = [...r.releases].filter(rel => rel.date).sort((x,y) => (x.date || '').localeCompare(y.date || ''))
+        const earliestKnownRelease = releaseEntries[0]
+        const inferredRecordingDate = r.recordingDate?.status === 'unknown' && earliestKnownRelease?.date
+          ? { ...r.recordingDate, display: earliestKnownRelease.date.slice(0,4), precision: 'year' as const, status: 'estimated' as const, note: 'Estimated from the year of the earliest known release entry; this is not a verified recording/session date.' }
+          : r.recordingDate
         return <article className="record" key={r.id}>
           <div className="record-main">
-            <div className="record-title-line"><h3>{r.title}</h3><span className="recording-date">Recording date: {dateLabel(r.recordingDate)}</span>{r.titleReviewFlags?.length ? <span className="review-flag">Title review</span> : null}</div>
-            <p className="record-primary"><strong>Artist:</strong> {artists.map(c => personLabel(c.person)).join(' · ') || 'Unknown'}</p>
+            <div className="record-title-line"><h3>{r.title}</h3><span className="recording-date">Recording date: {dateLabel(inferredRecordingDate)}</span>{r.titleReviewFlags?.length ? <span className="review-flag">Title review</span> : null}</div>
             <p className="record-primary"><strong>Performers:</strong> {performers.length ? performers.map(personCreditLabel).join(' · ') : 'Not established in the available credits'}</p>
             {composers.length > 0 && <p className="record-primary"><strong>Composer:</strong> {composers.map(c => personLabel(c.person)).join(' · ')}</p>}
             {lyricists.length > 0 && <p className="record-primary"><strong>Lyricist:</strong> {lyricists.map(c => personLabel(c.person)).join(' · ')}</p>}
@@ -202,7 +208,7 @@ export default function App() {
               {r.works.length>0 && <><p><strong>Linked compositions:</strong></p><ul>{r.works.map(w=><li key={w.id}>{w.title}{w.firstReleaseDate?' · MusicBrainz first-release date '+w.firstReleaseDate+' (not a composition date)':''}</li>)}</ul></>}
               <p><strong>Recording date evidence:</strong> {r.recordingDate.note || dateLabel(r.recordingDate)}</p>
               <p><strong>Earliest historical release:</strong> {dateLabel(r.earliestReleaseDate)}</p>
-              {r.releases.length>0 && <><p><strong>Known release entries (not necessarily first issues):</strong></p><ul>{r.releases.slice(0,10).map(rel=><li key={rel.releaseId}>{rel.title}{rel.date?' ('+rel.date+')':''}{rel.country?' · '+rel.country:''}{rel.releaseGroupFirstReleaseDate?' · group date candidate '+rel.releaseGroupFirstReleaseDate:''}</li>)}</ul></>}
+              {r.releases.length>0 && <><p><strong>Earliest known release entry (not necessarily the historical first issue):</strong> {earliestKnownRelease ? <>{earliestKnownRelease.title}{earliestKnownRelease.date ? ' ('+earliestKnownRelease.date+')' : ''}{earliestKnownRelease.country ? ' · '+earliestKnownRelease.country : ''}</> : 'Unknown'}</p></>}
               {r.earliestReleaseCandidates.length>0 && <p><strong>Release-group date candidates:</strong> {r.earliestReleaseCandidates.map(x=>(x.releaseGroupTitle||'Release group')+': '+x.date).join('; ')}. These are source-reported candidates, not verified earliest issues.</p>}
               {r.recordingDateCandidates.length>0 && <p><strong>Unverified date clues:</strong> {r.recordingDateCandidates.map(x=>x.value).join(', ')}</p>}
               {otherCredits.length>0 && <><p><strong>Other credits:</strong></p><ul>{otherCredits.map(c=><li key={c.person.id}>{personLabel(c.person)} — {c.roles.join(', ')}{c.candidate?' · unreviewed candidate':''}</li>)}</ul></>}
@@ -213,9 +219,9 @@ export default function App() {
             </div>}
           </div>
           <div className="spotify">
-            {(r.spotify?.status === 'matched' && r.spotify.trackId) ? <SpotifyTrackControl trackId={r.spotify.trackId} title={r.title} /> :
+            {((r.spotify?.status === 'matched' && r.spotify.trackId) || (r.spotify?.status === 'ambiguous' && (r.spotify.suggestedTrackId || candidates[0]?.trackId))) ? <SpotifyTrackControl trackId={r.spotify.trackId || r.spotify.suggestedTrackId || candidates[0].trackId} title={r.title} /> :
               (r.spotify?.status === 'not_found' || r.spotify?.status === 'not_found_on_spotify') ? <span className="spotify-missing">No ID in MetaBrainz mapping</span> :
-              (r.spotify?.status === 'ambiguous') ? <span className="spotify-error">Multiple Spotify matches · best-ranked first</span> :
+              (r.spotify?.status === 'ambiguous') ? <span className="spotify-error">Best-ranked Spotify candidate selected</span> :
               (r.spotify?.status === 'lookup_error') ? <span className="spotify-error">Spotify lookup unavailable</span> : <span>Spotify not checked</span>}
           </div>
         </article>
