@@ -194,7 +194,17 @@ def spotify_batch(session, recordings):
             if len(ids) == 1:
                 output[rec["id"]] = {"status": "matched", "trackId": ids[0], "source": "MetaBrainz spotify-id-from-mbid"}
             elif len(ids) > 1:
-                output[rec["id"]] = {"status": "ambiguous", "candidateTrackIds": ids, "note": f"MetaBrainz returned {len(ids)} Spotify IDs; none selected automatically."}
+                output[rec["id"]] = {
+                    "status": "ambiguous",
+                    "candidateTrackIds": ids,
+                    "candidateMatches": [
+                        {"trackId": track_id, "confidenceRank": rank, "rankingSource": "MetaBrainz matching score order"}
+                        for rank, track_id in enumerate(ids, start=1)
+                    ],
+                    "suggestedTrackId": ids[0],
+                    "rankingMethod": "MetaBrainz returns candidates ordered by its matching score, highest first; the service does not expose the numeric score.",
+                    "note": f"MetaBrainz returned {len(ids)} candidates; ordered by matching score, none automatically confirmed.",
+                }
             else:
                 output[rec["id"]] = {"status": "not_found", "note": "MetaBrainz returned no Spotify track ID for this recording MBID."}
         return output
@@ -214,6 +224,28 @@ def person_entry(persons, artist):
         return None
     if pid not in persons:
         persons[pid] = {"id": pid, "name": name, "aliases": [], "identifiers": {"musicbrainz": pid}}
+    return pid
+
+
+def enrich_person_biography(session, persons, artist):
+    pid = person_entry(persons, artist)
+    if not pid:
+        return None
+    person = persons[pid]
+    if not person.get("birthDate") or "deathDate" not in person:
+        detail = request_json(
+            session, "GET", f"{MB}/artist/{pid}",
+            params={"fmt": "json", "inc": "aliases"}, mb_rate_limit=True,
+        )
+        life = detail.get("life-span") or {}
+        person["name"] = detail.get("name") or person["name"]
+        person["birthDate"] = life.get("begin")
+        person["deathDate"] = life.get("end")
+        person["disambiguation"] = detail.get("disambiguation") or person.get("disambiguation")
+        person["aliases"] = list(dict.fromkeys(
+            (person.get("aliases") or []) +
+            [a.get("name") for a in detail.get("aliases", []) if a.get("name")]
+        ))
     return pid
 
 
@@ -289,6 +321,44 @@ def main():
                 "releaseGroupId": rg.get("id"), "releaseGroupFirstReleaseDate": rg.get("first-release-date"),
                 "country": release.get("country"), "status": release.get("status"),
             })
+        # Enrich linked works separately: composer/lyricist roles belong to the
+        # composition, not automatically to every recording credit.
+        enriched_works = []
+        for work_ref in works:
+            work_detail = request_json(
+                session, "GET", f"{MB}/work/{work_ref['id']}",
+                params={"fmt": "json", "inc": "artist-rels"}, mb_rate_limit=True,
+            )
+            composer_ids, lyricist_ids = [], []
+            for rel in work_detail.get("relations", []):
+                if rel.get("target-type") != "artist":
+                    continue
+                rel_type = (rel.get("type") or "").casefold().replace("-", " ")
+                if rel_type not in ("composer", "lyricist"):
+                    continue
+                pid = enrich_person_biography(session, people, rel.get("artist") or {})
+                if not pid:
+                    continue
+                destination = composer_ids if rel_type == "composer" else lyricist_ids
+                if pid not in destination:
+                    destination.append(pid)
+                credits.append({
+                    "personId": pid, "role": rel_type, "instruments": [],
+                    "status": "candidate", "source": "MusicBrainz work relationship",
+                    "workTitle": work_detail.get("title") or work_ref.get("title"),
+                })
+            enriched_works.append({
+                **work_ref,
+                "title": work_detail.get("title") or work_ref.get("title"),
+                "composerIds": composer_ids,
+                "lyricistIds": lyricist_ids,
+                "firstReleaseDate": work_detail.get("first-release-date"),
+                "compositionDate": unknown_date(
+                    "MusicBrainz provides a work first-release date, not a verified date of composition."
+                ),
+            })
+        works = enriched_works
+
         candidate_dates = []
         for release in releases:
             if release.get("releaseGroupFirstReleaseDate"):
