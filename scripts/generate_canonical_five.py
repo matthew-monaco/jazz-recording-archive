@@ -57,7 +57,12 @@ def request_json(session, method, url, *, json_body=None, params=None, mb_rate_l
                 print(f"  HTTP {response.status_code}; retrying in {delay:.1f}s", flush=True)
                 time.sleep(delay)
                 continue
-            response.raise_for_status()
+            if not response.ok:
+                detail = (response.text or "")[:1200]
+                raise requests.HTTPError(
+                    f"{response.status_code} {response.reason} for {url}; response: {detail}",
+                    response=response,
+                )
             return response.json()
         except requests.RequestException:
             if attempt == 4:
@@ -81,10 +86,12 @@ def unpack_rows(payload):
 
 
 def canonical_batch_lookup(session):
-    payload = [
-        {"artist_credit_name": artist, "recording_name": title}
-        for title, artist in TARGETS
-    ]
+    # Dataset Hoster defines each input as a parallel list, not a list of
+    # per-record dictionaries. Keep the two arrays position-aligned.
+    payload = {
+        "artist_credit_name": [artist for title, artist in TARGETS],
+        "recording_name": [title for title, artist in TARGETS],
+    }
     print(f"Submitting one canonical-index batch for {len(TARGETS)} recordings", flush=True)
     response = request_json(session, "POST", CANONICAL_URL, json_body=payload)
     rows = unpack_rows(response)
