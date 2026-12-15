@@ -55,7 +55,7 @@ jobs:
         if: inputs.index_run_id == ''
         run: |
           python -m py_compile scripts/generate_canonical_twenty.py
-          python scripts/generate_canonical_twenty.py --snapshot canonical-snapshot.tar.zst --index canonical-index.sqlite --build-index-only
+          python scripts/generate_canonical_twenty.py --snapshot canonical-snapshot.tar.zst --index canonical-index.sqlite --snapshot-run-id '${{ inputs.snapshot_run_id }}' --build-index-only
 
       - name: Upload reusable index
         if: inputs.index_run_id == ''
@@ -105,7 +105,7 @@ jobs:
         run: python -m py_compile scripts/generate_canonical_twenty.py
 
       - name: Generate exactly twenty recordings from indexed canonical data
-        run: python scripts/generate_canonical_twenty.py --index canonical-index.sqlite
+        run: python scripts/generate_canonical_twenty.py --index canonical-index.sqlite --snapshot-run-id '${{ inputs.snapshot_run_id }}'
 
       - name: Commit and deploy clean twenty-recording archive
         env:
