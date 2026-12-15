@@ -128,6 +128,7 @@ def recording_shell(row):
         "workRelationshipCandidates": [],
         "workCreditCandidates": [],
         "releases": [],
+        "trackAppearances": [],
         "releaseGroups": [],
         "earliestReleaseEvidence": [],
         "source": {
@@ -192,7 +193,7 @@ def add_relationships(record, row):
                 record["workRelationshipCandidates"].append(candidate)
 
 
-def add_release(record, release):
+def add_release(record, release, medium=None, track=None):
     group = release.get("release-group") or {}
     group_id = group.get("id")
     release_date = release.get("date") or None
@@ -215,6 +216,25 @@ def add_release(record, release):
     release_id = release_row.get("musicbrainzReleaseId")
     if release_id and not any(x.get("musicbrainzReleaseId") == release_id for x in record["releases"]):
         record["releases"].append(release_row)
+    if track is not None:
+        appearance = {
+            "musicbrainzReleaseId": release.get("id"),
+            "releaseTitle": release.get("title"),
+            "mediumPosition": (medium or {}).get("position"),
+            "mediumFormat": (medium or {}).get("format"),
+            "trackId": track.get("id"),
+            "trackNumber": track.get("number"),
+            "trackPosition": track.get("position"),
+            "trackTitle": track.get("title"),
+        }
+        appearance_key = (appearance.get("musicbrainzReleaseId"), appearance.get("trackId"),
+                          appearance.get("mediumPosition"), appearance.get("trackPosition"))
+        existing_keys = {
+            (x.get("musicbrainzReleaseId"), x.get("trackId"), x.get("mediumPosition"), x.get("trackPosition"))
+            for x in record["trackAppearances"]
+        }
+        if appearance_key not in existing_keys:
+            record["trackAppearances"].append(appearance)
     if group_id and not any(x.get("musicbrainzReleaseGroupId") == group_id for x in record["releaseGroups"]):
         first_date = group.get("first-release-date")
         record["releaseGroups"].append({
@@ -246,7 +266,7 @@ def extract_release_recordings(release):
         for track in medium.get("tracks", []):
             recording = track.get("recording") or {}
             if recording.get("id"):
-                found.append(recording)
+                found.append((recording, medium, track))
     return found
 
 
@@ -377,7 +397,7 @@ def main():
                     "status": "ok",
                 })
                 for release in releases:
-                    for recording_row in extract_release_recordings(release):
+                    for recording_row, medium, track in extract_release_recordings(release):
                         shell = recording_shell(recording_row)
                         if not shell:
                             continue
@@ -387,7 +407,7 @@ def main():
                         record = records[mbid]
                         if artist_id not in record["source"]["artistIds"]:
                             record["source"]["artistIds"].append(artist_id)
-                        add_release(record, release)
+                        add_release(record, release, medium, track)
                         add_relationships(record, recording_row)
             except requests.RequestException as exc:
                 release_log.append({
