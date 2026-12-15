@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Five-recording smoke test using MetaBrainz's canonical MusicBrainz lookup index.
+"""Five-recording smoke test using the official MetaBrainz canonical MusicBrainz dump.
 
-Discovery is one batch query against the canonical dataset hoster, rather than
-one MusicBrainz search per recording. A small number of MBID-based lookups then
-retrieve source relationships for the selected recordings.
+Discovery scans the official compressed canonical CSV dump once, rather than
+calling a failing online lookup service or searching MusicBrainz per recording.
+A small number of MBID-based lookups then enrich the selected recordings.
 """
 import csv
 import io
