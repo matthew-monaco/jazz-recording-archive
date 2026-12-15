@@ -79,34 +79,31 @@ function getSpotifyIframeApi(): Promise<SpotifyIframeApi> {
   })
   return spotifyApiPromise
 }
-function SpotifyTrackControl({ trackId, title }: { trackId: string; title: string }) {
+function FixedSpotifyPlayer({ track, onClose }: { track: { trackId: string; title: string }; onClose: () => void }) {
   const mount = useRef<HTMLDivElement>(null)
   const controller = useRef<SpotifyEmbedController | null>(null)
   const [ready, setReady] = useState(false)
-  const [playing, setPlaying] = useState(false)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     let active = true
+    setReady(false); setFailed(false)
     getSpotifyIframeApi().then(api => {
       if (!active || !mount.current) return
-      api.createController(mount.current, { uri: 'spotify:track:' + trackId, width: 300, height: 80 }, instance => {
+      api.createController(mount.current, { uri: 'spotify:track:' + track.trackId, width: '100%', height: 152 }, instance => {
         if (!active) { instance.destroy(); return }
         controller.current = instance
         setReady(true)
-        instance.addListener('playback_update', event => setPlaying(!event.data.isPaused))
+        instance.play()
       })
     }).catch(() => setFailed(true))
-    return () => {
-      active = false
-      controller.current?.destroy()
-      controller.current = null
-    }
-  }, [trackId])
-  return <div className="spotify-control">
-    <button className="spotify-play" disabled={!ready} onClick={() => playing ? controller.current?.pause() : controller.current?.play()}>{!ready ? 'Preparing Spotify…' : playing ? 'Ⅱ Pause' : '▶ Play'}</button>
-    <div className="spotify-player-host" ref={mount} aria-label={'Spotify player for ' + title} />
-    {failed && <a className="spotify-open-link" href={'https://open.spotify.com/track/' + trackId} target="_blank" rel="noreferrer">Open in Spotify</a>}
-  </div>
+    return () => { active = false; controller.current?.destroy(); controller.current = null }
+  }, [track.trackId])
+  return <aside className="fixed-spotify-player" aria-label="Spotify playback">
+    <div className="fixed-spotify-heading"><div><strong>Now playing</strong><span>{track.title}</span></div><button className="fixed-spotify-close" onClick={onClose} aria-label="Close player">×</button></div>
+    <div className="fixed-spotify-embed" ref={mount} />
+    {!ready && !failed && <span className="fixed-spotify-status">Connecting to Spotify…</span>}
+    {failed && <a className="spotify-open-link" href={'https://open.spotify.com/track/' + track.trackId} target="_blank" rel="noreferrer">Open in Spotify</a>}
+  </aside>
 }
 
 export default function App() {
@@ -122,6 +119,7 @@ export default function App() {
   const [to, setTo] = useState('')
   const [instrument, setInstrument] = useState('')
   const [expanded, setExpanded] = useState<string[]>([])
+  const [activeSpotify, setActiveSpotify] = useState<{trackId:string;title:string}|null>(null)
   const peopleById = useMemo(() => new Map(data.people.map(p => [p.id, p])), [])
   const suggestions = useMemo(() => {
     const q = performerQuery.trim().toLocaleLowerCase()
@@ -219,7 +217,7 @@ export default function App() {
             </div>}
           </div>
           <div className="spotify">
-            {((r.spotify?.status === 'matched' && r.spotify.trackId) || (r.spotify?.status === 'ambiguous' && (r.spotify.suggestedTrackId || candidates[0]?.trackId))) ? <SpotifyTrackControl trackId={r.spotify.trackId || r.spotify.suggestedTrackId || candidates[0].trackId} title={r.title} /> :
+            {((r.spotify?.status === 'matched' && r.spotify.trackId) || (r.spotify?.status === 'ambiguous' && (r.spotify.suggestedTrackId || candidates[0]?.trackId))) ? <button className="spotify-play" onClick={() => setActiveSpotify({trackId: r.spotify?.trackId || r.spotify?.suggestedTrackId || candidates[0].trackId, title: r.title})}>▶ Play</button> :
               (r.spotify?.status === 'not_found' || r.spotify?.status === 'not_found_on_spotify') ? <span className="spotify-missing">No ID in MetaBrainz mapping</span> :
               (r.spotify?.status === 'ambiguous') ? <span className="spotify-error">Best-ranked Spotify candidate selected</span> :
               (r.spotify?.status === 'lookup_error') ? <span className="spotify-error">Spotify lookup unavailable</span> : <span>Spotify not checked</span>}
@@ -228,5 +226,6 @@ export default function App() {
       })}
     </section>
     <footer>Metadata-first research archive · candidate credits and dates require review</footer>
+    {activeSpotify && <FixedSpotifyPlayer track={activeSpotify} onClose={() => setActiveSpotify(null)} />}
   </main>
 }
