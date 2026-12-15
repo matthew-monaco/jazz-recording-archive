@@ -44,6 +44,7 @@ type SpotifyPlaybackState = { isPaused: boolean }
 type SpotifyEmbedController = {
   play: () => void
   pause: () => void
+  seek: (position: number) => void
   destroy: () => void
   addListener: (event: string, listener: (event: { data: SpotifyPlaybackState }) => void) => void
 }
@@ -79,30 +80,52 @@ function getSpotifyIframeApi(): Promise<SpotifyIframeApi> {
   })
   return spotifyApiPromise
 }
-function FixedSpotifyPlayer({ track, onClose }: { track: { trackId: string; title: string }; onClose: () => void }) {
+function FixedSpotifyPlayer({ track, request, onPlaybackChange, onPrevious, onNext, canPrevious, canNext }: {
+  track: { trackId: string; title: string } | null
+  request: { id: number; action: 'play' | 'pause' }
+  onPlaybackChange: (playing: boolean) => void
+  onPrevious: () => void
+  onNext: () => void
+  canPrevious: boolean
+  canNext: boolean
+}) {
   const mount = useRef<HTMLDivElement>(null)
   const controller = useRef<SpotifyEmbedController | null>(null)
   const [ready, setReady] = useState(false)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     let active = true
-    setReady(false); setFailed(false)
+    setReady(false); setFailed(false); onPlaybackChange(false)
+    if (!track) return
     getSpotifyIframeApi().then(api => {
       if (!active || !mount.current) return
       api.createController(mount.current, { uri: 'spotify:track:' + track.trackId, width: 600, height: 152 }, instance => {
         if (!active) { instance.destroy(); return }
         controller.current = instance
         setReady(true)
+        instance.addListener('playback_update', event => onPlaybackChange(!event.data.isPaused))
         instance.play()
       })
     }).catch(() => setFailed(true))
     return () => { active = false; controller.current?.destroy(); controller.current = null }
-  }, [track.trackId])
+  }, [track?.trackId])
+  useEffect(() => {
+    if (!controller.current || !ready) return
+    if (request.action === 'pause') controller.current.pause()
+    else controller.current.play()
+  }, [request.id, ready])
   return <aside className="fixed-spotify-player" aria-label="Spotify playback">
-    <div className="fixed-spotify-heading"><div><strong>Now playing</strong><span>{track.title}</span></div><button className="fixed-spotify-close" onClick={onClose} aria-label="Close player">×</button></div>
+    <div className="fixed-spotify-heading">
+      <div><strong>Now playing</strong><span>{track?.title || 'Choose a recording to begin'}</span></div>
+      <div className="fixed-spotify-navigation">
+        <button onClick={onPrevious} disabled={!canPrevious} aria-label="Previous recording">‹</button>
+        <button onClick={onNext} disabled={!canNext} aria-label="Next recording">›</button>
+      </div>
+    </div>
     <div className="fixed-spotify-embed" ref={mount} />
-    {!ready && !failed && <span className="fixed-spotify-status">Connecting to Spotify…</span>}
-    {failed && <a className="spotify-open-link" href={'https://open.spotify.com/track/' + track.trackId} target="_blank" rel="noreferrer">Open in Spotify</a>}
+    {!track && <span className="fixed-spotify-status">The player stays here while you browse.</span>}
+    {track && !ready && !failed && <span className="fixed-spotify-status">Connecting to Spotify…</span>}
+    {failed && <a className="spotify-open-link" href={'https://open.spotify.com/track/' + track?.trackId} target="_blank" rel="noreferrer">Open in Spotify</a>}
   </aside>
 }
 
@@ -120,6 +143,8 @@ export default function App() {
   const [instrument, setInstrument] = useState('')
   const [expanded, setExpanded] = useState<string[]>([])
   const [activeSpotify, setActiveSpotify] = useState<{trackId:string;title:string}|null>(null)
+  const [spotifyPlaying, setSpotifyPlaying] = useState(false)
+  const [spotifyRequest, setSpotifyRequest] = useState<{id:number;action:'play'|'pause'}>({id:0,action:'play'})
   const peopleById = useMemo(() => new Map(data.people.map(p => [p.id, p])), [])
   const suggestions = useMemo(() => {
     const q = performerQuery.trim().toLocaleLowerCase()
@@ -131,6 +156,29 @@ export default function App() {
     songTitle, composer: composerQuery, lyricist: lyricistQuery, performer: performerQuery, allPersonIds: andPeople, anyPersonIds: orPeople, excludedPersonIds: notPeople,
     instrument, genre: '', recordingFrom: from ? Number(from) : null, recordingTo: to ? Number(to) : null,
   }), [songTitle,composerQuery,lyricistQuery,performerQuery,andPeople,orPeople,notPeople,instrument,from,to])
+  const playableResults = results.flatMap(r => {
+    const candidates = spotifyCandidates(r)
+    const trackId = r.spotify?.trackId || r.spotify?.suggestedTrackId || candidates[0]?.trackId
+    return trackId ? [{ trackId, title: r.title }] : []
+  })
+  const activeTrackIndex = activeSpotify ? playableResults.findIndex(t => t.trackId === activeSpotify.trackId) : -1
+  const selectSpotifyTrack = (track: {trackId:string;title:string}) => {
+    if (activeSpotify?.trackId === track.trackId) {
+      const action = spotifyPlaying ? 'pause' : 'play'
+      setSpotifyRequest(old => ({id:old.id+1,action}))
+    } else {
+      setActiveSpotify(track)
+      setSpotifyRequest(old => ({id:old.id+1,action:'play'}))
+    }
+  }
+  const moveSpotifyTrack = (direction: -1 | 1) => {
+    if (activeTrackIndex < 0) return
+    const next = playableResults[activeTrackIndex + direction]
+    if (next) {
+      setActiveSpotify(next)
+      setSpotifyRequest(old => ({id:old.id+1,action:'play'}))
+    }
+  }
   const addPerson = (group: 'and'|'or'|'not') => {
     if (!selectedPersonId) return
     const setter = group === 'and' ? setAndPeople : group === 'or' ? setOrPeople : setNotPeople
@@ -217,7 +265,7 @@ export default function App() {
             </div>}
           </div>
           <div className="spotify">
-            {((r.spotify?.status === 'matched' && r.spotify.trackId) || (r.spotify?.status === 'ambiguous' && (r.spotify.suggestedTrackId || candidates[0]?.trackId))) ? <button className="spotify-play" onClick={() => setActiveSpotify({trackId: r.spotify?.trackId || r.spotify?.suggestedTrackId || candidates[0].trackId, title: r.title})}>▶ Play</button> :
+            {((r.spotify?.status === 'matched' && r.spotify.trackId) || (r.spotify?.status === 'ambiguous' && (r.spotify.suggestedTrackId || candidates[0]?.trackId))) ? <button className="spotify-play" onClick={() => selectSpotifyTrack({trackId: r.spotify?.trackId || r.spotify?.suggestedTrackId || candidates[0].trackId, title: r.title})}>{activeSpotify?.trackId === (r.spotify?.trackId || r.spotify?.suggestedTrackId || candidates[0]?.trackId) && spotifyPlaying ? 'Ⅱ Pause' : '▶ Play'}</button> :
               (r.spotify?.status === 'not_found' || r.spotify?.status === 'not_found_on_spotify') ? <span className="spotify-missing">No ID in MetaBrainz mapping</span> :
               (r.spotify?.status === 'ambiguous') ? <span className="spotify-error">Best-ranked Spotify candidate selected</span> :
               (r.spotify?.status === 'lookup_error') ? <span className="spotify-error">Spotify lookup unavailable</span> : <span>Spotify not checked</span>}
@@ -226,6 +274,6 @@ export default function App() {
       })}
     </section>
     <footer>Metadata-first research archive · candidate credits and dates require review</footer>
-    {activeSpotify && <FixedSpotifyPlayer track={activeSpotify} onClose={() => setActiveSpotify(null)} />}
+    <FixedSpotifyPlayer track={activeSpotify} request={spotifyRequest} onPlaybackChange={setSpotifyPlaying} onPrevious={() => moveSpotifyTrack(-1)} onNext={() => moveSpotifyTrack(1)} canPrevious={activeTrackIndex > 0} canNext={activeTrackIndex >= 0 && activeTrackIndex < playableResults.length - 1} />
   </main>
 }
