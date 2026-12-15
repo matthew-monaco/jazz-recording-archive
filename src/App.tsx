@@ -167,7 +167,10 @@ export default function App() {
       for (let i = sorted.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [sorted[i], sorted[j]] = [sorted[j], sorted[i]] }
       return sorted
     }
-    if (sortMode === 'az') return sorted.sort((a,b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id))
+    if (sortMode === 'az') return sorted.sort((a,b) => {
+      const titleKey = (title: string) => title.normalize('NFKD').replace(/^[\\p{P}\\p{S}\\s]+/u, '')
+      return titleKey(a.title).localeCompare(titleKey(b.title), undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id)
+    })
     return sorted.sort((a,b) => {
       const da = sortDateValue(a), db = sortDateValue(b)
       if (da === null && db === null) return a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id)
