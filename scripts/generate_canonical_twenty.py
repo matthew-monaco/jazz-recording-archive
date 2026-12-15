@@ -130,6 +130,9 @@ def canonical_batch_lookup(session, archive_path):
     """Stream-scan a previously downloaded canonical snapshot."""
     targets = {(norm(title), norm_artist(artist)): (title, artist) for title, artist in TARGETS}
     matches = {key: [] for key in targets}
+    target_keys_by_title = {}
+    for key in targets:
+        target_keys_by_title.setdefault(key[0], []).append(key)
     archive_path = Path(archive_path)
     if not archive_path.is_file():
         raise FileNotFoundError(f"Canonical snapshot artifact not found: {archive_path}")
@@ -159,9 +162,13 @@ def canonical_batch_lookup(session, archive_path):
                 rows_seen = 0
                 for row in csv.DictReader(text_stream):
                     rows_seen += 1
-                    key = (norm(row.get("recording_name")), norm_artist(row.get("artist_credit_name")))
-                    if key in matches:
-                        matches[key].append(row)
+                    title_key = norm(row.get("recording_name"))
+                    artist_key = norm_artist(row.get("artist_credit_name"))
+                    for target_key in target_keys_by_title.get(title_key, []):
+                        # Exact artist-credit match, or the requested artist as
+                        # a component of a fuller orchestra/group credit.
+                        if artist_key == target_key[1] or target_key[1] in artist_key:
+                            matches[target_key].append(row)
                     if rows_seen % 2000000 == 0:
                         found = sum(bool(v) for v in matches.values())
                         print(f"  scanned {rows_seen:,} canonical rows; matched {found}/{len(TARGETS)} targets", flush=True)
