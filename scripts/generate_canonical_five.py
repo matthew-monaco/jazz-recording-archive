@@ -93,8 +93,8 @@ def canonical_batch_lookup(session):
     for title, artist in TARGETS:
         matches = []
         for row in rows:
-            row_title = row.get("recording_arg") or row.get("recording_name") or row.get("recording") or row.get("title")
-            row_artist = row.get("artist_credit_arg") or row.get("artist_credit_name") or row.get("artist_credit") or row.get("artist")
+            row_title = row.get("recording_name") or row.get("recording") or row.get("title") or row.get("recording_arg")
+            row_artist = row.get("artist_credit_name") or row.get("artist_credit") or row.get("artist") or row.get("artist_credit_arg")
             if norm(row_title) == norm(title) and norm(row_artist) == norm(artist):
                 mbid = row.get("recording_mbid") or row.get("recording_id")
                 if mbid:
