@@ -258,7 +258,7 @@ def browse_recordings(session, artist_id):
         data = request_json(session, f"{API}/recording/", {
             "artist": artist_id, "fmt": "json", "limit": PAGE_SIZE,
             "offset": offset,
-            "inc": "artist-credits+artist-rels+work-rels+recording-level-rels+work-level-rels",
+            "inc": "artist-credits+artist-rels+work-rels",
         })
         rows = data.get("recordings", [])
         count = data.get("recording-count", len(rows))
@@ -278,7 +278,7 @@ def browse_releases(session, artist_id, browse_key):
         data = request_json(session, f"{API}/release/", {
             browse_key: artist_id, "fmt": "json", "limit": PAGE_SIZE,
             "offset": offset,
-            "inc": "artist-credits+recordings+release-groups+media+recording-level-rels+work-level-rels",
+            "inc": "artist-credits+recordings+release-groups+media+artist-rels+work-rels+recording-level-rels+work-level-rels",
         })
         rows = data.get("releases", [])
         count = data.get("release-count", len(rows))
