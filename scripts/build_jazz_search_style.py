@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""Jazz-search-style targeted recording builder.
+"""Targeted port of jazz-search's artist -> release -> recording collection pipeline.
 
-For the existing 20-track pilot this follows jazz-search's collection/enrichment
-pattern: identify artists/recordings in MusicBrainz, look up each recording with
-recording-level and work-level relationships, enumerate release appearances,
-and batch-fetch artist life dates. It deliberately does not use the canonical
-recording dump as the metadata source.
-
-The output keeps the archive's existing schema and provenance model. Spotify
-matching is a separate stage; this builder never fabricates a Spotify result.
+This pilot starts from the same 20 seed artists/titles as the archive test, but
+uses the jazz-search method: resolve artists, browse their official releases,
+choose the earliest official release per release group (excluding compilation,
+remix, demo and other secondary-only groups), fetch each release with recording,
+artist, ISRC, recording-level and work-level relationships, aggregate tracks and
+release appearances, then batch-fetch life dates. It does not use canonical-dump
+matching to create metadata.
 """
 from __future__ import annotations
 
@@ -34,19 +33,45 @@ DEFAULT_ROLE = {"instrument": "instrument", "vocal": "vocals", "performer": "per
                 "conductor": "conductor", "performing orchestra": "orchestra"}
 MODIFIER_ATTRS = {"additional", "guest", "solo", "assistant", "associate", "co", "minor",
                   "executive", "task", "other"}
+SKIP_SECONDARY = {"compilation", "dj-mix", "interview", "spokenword", "audiobook",
+                  "audio drama", "mixtape/street", "remix", "demo"}
+RELEASE_INC = ("recordings+artist-credits+isrcs+artist-rels+place-rels+work-rels"
+               "+recording-level-rels+work-level-rels")
+TARGETS = [
+    ("Black Bottom Stomp", "Jelly Roll Morton"),
+    ("West End Blues", "Louis Armstrong"),
+    ("Ko-Ko", "Duke Ellington"),
+    ("Ornithology", "Charlie Parker"),
+    ("'Round Midnight", "Thelonious Monk"),
+    ("Strange Fruit", "Billie Holiday"),
+    ("Sing, Sing, Sing", "Benny Goodman"),
+    ("A Night in Tunisia", "Dizzy Gillespie"),
+    ("Lullaby of Birdland", "Sarah Vaughan"),
+    ("Moanin'", "Art Blakey"),
+    ("Take Five", "The Dave Brubeck Quartet"),
+    ("So What", "Miles Davis"),
+    ("Giant Steps", "John Coltrane"),
+    ("Goodbye Pork Pie Hat", "Charles Mingus"),
+    ("Lonely Woman", "Ornette Coleman"),
+    ("Birdland", "Weather Report"),
+    ("I Know You Know", "Esperanza Spalding"),
+    ("Misty", "Erroll Garner"),
+    ("St. Thomas", "Sonny Rollins"),
+    ("How High the Moon", "Ella Fitzgerald"),
+]
 
 
-def utcnow() -> str:
+def now():
     return datetime.now(timezone.utc).isoformat()
 
 
-def norm(value: str | None) -> str:
+def norm(value):
     value = unicodedata.normalize("NFKD", value or "")
     value = "".join(c for c in value if not unicodedata.combining(c)).casefold()
     return re.sub(r"[^a-z0-9]+", " ", value).strip()
 
 
-def year_of(value: str | None) -> int | None:
+def year_of(value):
     match = re.match(r"\s*(\d{4})", value or "")
     if not match:
         return None
@@ -54,7 +79,7 @@ def year_of(value: str | None) -> int | None:
     return year if 1850 <= year <= datetime.now(timezone.utc).year + 1 else None
 
 
-def date_obj(value: str | None, *, status="documented", confidence="medium", source_ids=None, note=None):
+def date_obj(value, status="documented", confidence="medium", source_ids=None, note=None):
     if not value:
         return {"display": None, "start": None, "end": None, "precision": "unknown",
                 "status": "unknown", "confidence": "unknown", "sourceIds": [], "note": note}
@@ -64,8 +89,7 @@ def date_obj(value: str | None, *, status="documented", confidence="medium", sou
                 "status": status, "confidence": confidence, "sourceIds": source_ids or [], "note": note}
     y, month, day = match.groups()
     precision = "day" if day else "month" if month else "year"
-    display = value[:10]
-    return {"display": display, "start": display, "end": display, "precision": precision,
+    return {"display": value[:10], "start": value[:10], "end": value[:10], "precision": precision,
             "status": status, "confidence": confidence, "sourceIds": source_ids or [], "note": note}
 
 
@@ -76,7 +100,7 @@ class MusicBrainz:
         self.last = 0.0
         self.calls = 0
 
-    def get(self, path: str, params: dict[str, Any] | None = None):
+    def get(self, path, params=None):
         url = path if path.startswith("http") else f"{MB}/{path.lstrip('/')}"
         for attempt in range(7):
             wait = REQUEST_GAP - (time.monotonic() - self.last)
@@ -108,318 +132,335 @@ class MusicBrainz:
         raise RuntimeError(f"MusicBrainz request failed after retries: {url}")
 
 
-def person_id(mbid: str) -> str:
+def pid(mbid):
     return str(uuid.uuid5(PERSON_NAMESPACE, mbid))
 
 
-def artist_from_credit(credit: list[dict[str, Any]]) -> list[dict[str, str]]:
-    result = []
-    for item in credit or []:
-        artist = item.get("artist") or {}
-        if artist.get("id"):
-            result.append({"mbid": artist["id"], "name": artist.get("name") or item.get("name") or "Unknown"})
-    return result
-
-
-def candidate_score(item: dict[str, Any], title: str, artist: str) -> tuple[int, list[str]]:
-    reasons = []
-    exact_title = norm(item.get("title")) == norm(title)
-    if exact_title:
-        score = 60
-        reasons.append("exact title")
-    elif norm(title) in norm(item.get("title")) or norm(item.get("title")) in norm(title):
-        score = 25
-        reasons.append("partial title")
-    else:
-        return -1, []
-    credits = artist_from_credit(item.get("artist-credit") or [])
-    names = [norm(x["name"]) for x in credits]
-    requested = norm(artist).removeprefix("the ")
-    if any(n == requested or n.removeprefix("the ") == requested for n in names):
-        score += 40
-        reasons.append("exact artist credit")
-    elif any(requested in n or n in requested for n in names):
-        score += 20
-        reasons.append("partial artist credit")
-    else:
-        return -1, []
-    if item.get("score") is not None:
-        score += min(5, int(item.get("score", 0)) // 20)
-    return score, reasons
-
-
-def choose_recording(mb: MusicBrainz, title: str, artist: str, old_mbid: str | None):
-    safe_title = title.replace('"', r'\"')
-    safe_artist = artist.replace('"', r'\"')
-    query = f'recording:"{safe_title}" AND artist:"{safe_artist}"'
-    result = mb.get("recording", {"query": query, "limit": 25, "fmt": "json"})
-    items = (result or {}).get("recordings") or []
-    ranked = []
-    for item in items:
-        score, reasons = candidate_score(item, title, artist)
-        if score >= 0:
-            # Retain prior identity only as a transparent tie-breaker, not as the source.
-            if old_mbid and item.get("id") == old_mbid:
-                score += 1
-                reasons.append("same ID as previous pilot")
-            ranked.append((score, item, reasons))
-    if not ranked:
-        # A broader query mirrors jazz-search's fallback to artist/title matching.
-        query = f'{safe_title} {safe_artist}'
-        result = mb.get("recording", {"query": query, "limit": 25, "fmt": "json"})
-        for item in (result or {}).get("recordings") or []:
-            score, reasons = candidate_score(item, title, artist)
-            if score >= 0:
-                ranked.append((score, item, reasons))
-    if not ranked:
-        raise RuntimeError(f"No credible MusicBrainz recording result for {title} — {artist}")
-    ranked.sort(key=lambda x: (-x[0], x[1].get("id", "")))
-    top_score, top, reasons = ranked[0]
-    near = [x for x in ranked if top_score - x[0] <= 5]
-    return top, {
-        "score": top_score,
-        "candidateCount": len(ranked),
-        "ambiguous": len({x[1].get("id") for x in near}) > 1,
-        "candidates": [{"id": x[1].get("id"), "title": x[1].get("title"),
-                        "score": x[0], "reasons": x[2]} for x in ranked[:5]],
-        "reasons": reasons,
-    }
-
-
-def unique_append(items: list, value):
+def add_unique(items, value):
     if value and value not in items:
         items.append(value)
 
 
-def extract_recording(mb: MusicBrainz, summary: dict[str, Any]):
-    mbid = summary["id"]
-    inc = ("artists+artist-credits+isrcs+releases+work-rels+artist-rels+place-rels"
-           "+recording-level-rels+work-level-rels")
-    rec = mb.get(f"recording/{mbid}", {"inc": inc, "fmt": "json"})
-    if not rec:
-        raise RuntimeError(f"MusicBrainz recording lookup returned no result: {mbid}")
+def register_person(people, artist):
+    if not artist or not artist.get("id"):
+        return None
+    mbid = artist["id"]
+    people.setdefault(mbid, {
+        "id": pid(mbid), "name": artist.get("name") or "Unknown", "aliases": [],
+        "identifiers": {"musicbrainz": mbid},
+        **({"disambiguation": artist["disambiguation"]} if artist.get("disambiguation") else {}),
+    })
+    return mbid
 
-    people: dict[str, dict[str, Any]] = {}
-    credits: list[dict[str, Any]] = []
-    works: list[dict[str, Any]] = []
-    source_ids = [mbid]
 
-    def register(artist: dict[str, Any] | None):
-        if not artist or not artist.get("id"):
-            return None
-        aid = artist["id"]
-        people.setdefault(aid, {
-            "id": person_id(aid), "name": artist.get("name") or "Unknown", "aliases": [],
-            "disambiguation": artist.get("disambiguation") or None,
-            "identifiers": {"musicbrainz": aid},
-        })
-        return aid
+def artist_credit_ids(credit, people):
+    out = []
+    for item in credit or []:
+        artist = item.get("artist") or {}
+        mbid = register_person(people, artist)
+        if mbid:
+            add_unique(out, mbid)
+    return out
 
-    lead = artist_from_credit(rec.get("artist-credit") or summary.get("artist-credit") or [])
-    for item in lead:
-        aid = item["mbid"]
-        register({"id": aid, "name": item["name"]})
-        credits.append({"personId": person_id(aid), "role": "artist_credit", "instruments": [],
-                        "creditedAs": item["name"], "status": "source_credit",
-                        "source": "MusicBrainz artist credit"})
 
-    composer_ids, lyricist_ids = [], []
-    recording_dates = []
-    for relation in rec.get("relations") or []:
-        typ = (relation.get("type") or "").lower()
-        target_type = relation.get("target-type")
-        if target_type == "artist" and typ in PERF_TYPES and relation.get("artist"):
-            artist = relation["artist"]
-            aid = register(artist)
-            attrs = [str(x).lower() for x in (relation.get("attributes") or [])
-                     if str(x).lower() not in MODIFIER_ATTRS]
-            role_names = attrs if attrs and typ in ("instrument", "performer", "vocal") else [DEFAULT_ROLE.get(typ, typ)]
-            for role in role_names:
-                entry = {"personId": person_id(aid), "role": role, "instruments": [],
-                         "creditedAs": artist.get("name") or None, "status": "source_credit",
-                         "source": "MusicBrainz recording relationship"}
-                if not any(c["personId"] == entry["personId"] and c["role"] == role for c in credits):
-                    credits.append(entry)
-        elif target_type == "work" and typ == "performance" and relation.get("work"):
-            work = relation["work"]
-            wid = work.get("id")
-            if not wid:
-                continue
-            work_composers, work_lyricists = [], []
-            for wr in work.get("relations") or []:
-                if wr.get("target-type") != "artist" or not wr.get("artist"):
-                    continue
-                wt = (wr.get("type") or "").lower()
-                aid = register(wr["artist"])
-                if wt in ("composer", "writer"):
-                    unique_append(work_composers, person_id(aid))
-                    unique_append(composer_ids, person_id(aid))
-                elif wt == "lyricist":
-                    unique_append(work_lyricists, person_id(aid))
-                    unique_append(lyricist_ids, person_id(aid))
-            for aid in work_composers:
-                credits.append({"personId": aid, "role": "composer", "instruments": [],
-                                "status": "source_credit", "source": "MusicBrainz work relationship",
-                                "workTitle": work.get("title") or ""})
-            for aid in work_lyricists:
-                credits.append({"personId": aid, "role": "lyricist", "instruments": [],
-                                "status": "source_credit", "source": "MusicBrainz work relationship",
-                                "workTitle": work.get("title") or ""})
-            works.append({"id": wid, "title": work.get("title") or "",
-                          "composerIds": work_composers, "lyricistIds": work_lyricists,
-                          "firstReleaseDate": work.get("first-release-date") or None,
-                          "compositionDate": date_obj(None, note="MusicBrainz does not provide a verified composition date here.")})
-
-        elif target_type in ("place", "event", "area") and "record" in typ:
-            date_value = relation.get("begin") or relation.get("end")
-            if date_value:
-                recording_dates.append(date_value)
-
-    # Work-level relationships are not always embedded in the recording response.
-    # Fetch each linked work once if its composer/lyricist links were not returned.
-    for work in list(works):
-        if work.get("composerIds") or work.get("lyricistIds"):
+def resolve_artist(mb, name):
+    escaped = name.replace('"', r'\"')
+    result = mb.get("artist", {"query": f'artist:"{escaped}"', "limit": 25, "fmt": "json"})
+    candidates = (result or {}).get("artists") or []
+    target = norm(name).removeprefix("the ")
+    ranked = []
+    for artist in candidates:
+        candidate = norm(artist.get("name")).removeprefix("the ")
+        if candidate == target:
+            score = 100
+        elif target in candidate or candidate in target:
+            score = 60
+        else:
             continue
-        detail = mb.get(f"work/{work['id']}", {"inc": "artist-rels", "fmt": "json"})
-        for rel in (detail or {}).get("relations") or []:
-            if rel.get("target-type") != "artist" or not rel.get("artist"):
-                continue
-            artist = rel["artist"]
-            aid = register(artist)
-            typ = (rel.get("type") or "").lower()
-            role = "composer" if typ in ("composer", "writer") else "lyricist" if typ == "lyricist" else None
-            if role:
-                ids = work["composerIds"] if role == "composer" else work["lyricistIds"]
-                unique_append(ids, person_id(aid))
-                unique_append(composer_ids if role == "composer" else lyricist_ids, person_id(aid))
-                credits.append({"personId": person_id(aid), "role": role, "instruments": [],
-                                "status": "source_credit", "source": "MusicBrainz work relationship",
-                                "workTitle": work["title"]})
+        if artist.get("type") == "Group" and any(x in target for x in ("quartet", "orchestra", "messengers", "band")):
+            score += 5
+        ranked.append((score, artist))
+    if not ranked:
+        raise RuntimeError(f"Could not resolve artist '{name}' in MusicBrainz")
+    ranked.sort(key=lambda x: (-x[0], x[1].get("id", "")))
+    top = ranked[0][1]
+    near = [a for s, a in ranked if s == ranked[0][0]]
+    return top, {"candidateCount": len(ranked), "ambiguous": len({a.get("id") for a in near}) > 1,
+                 "candidates": [{"id": a.get("id"), "name": a.get("name"), "type": a.get("type"),
+                                 "disambiguation": a.get("disambiguation")} for _, a in ranked[:5]]}
 
-    # Browse every release appearance for the recording, following jazz-search's
-    # practice of retaining alternate album appearances rather than one canonical album.
-    releases = []
-    offset = 0
-    for _ in range(20):
-        page = mb.get("release", {"recording": mbid, "limit": 100, "offset": offset, "fmt": "json"})
+
+def list_release_candidates(mb, artist_id):
+    """Jazz-search rule: one earliest official release per release-group; skip secondary-only types."""
+    releases, offset = [], 0
+    for _ in range(12):
+        page = mb.get("release", {"artist": artist_id, "status": "official",
+                                  "inc": "release-groups", "limit": 100, "offset": offset, "fmt": "json"})
         batch = (page or {}).get("releases") or []
-        if not batch:
-            break
-        for release in batch:
-            releases.append({
-                "releaseId": release.get("id", ""),
-                "title": release.get("title") or "",
-                "date": release.get("date") or None,
-                "datePrecision": "day" if re.match(r"^\d{4}-\d{2}-\d{2}$", release.get("date") or "") else
-                                 "month" if re.match(r"^\d{4}-\d{2}$", release.get("date") or "") else
-                                 "year" if year_of(release.get("date")) else "unknown",
-                "releaseGroupId": (release.get("release-group") or {}).get("id"),
-                "releaseGroupFirstReleaseDate": (release.get("release-group") or {}).get("first-release-date"),
-                "country": release.get("country"),
-                "status": release.get("status"),
-            })
+        releases.extend(batch)
         offset += len(batch)
-        total = page.get("release-count", 0)
-        if offset >= total:
+        if not batch or offset >= (page or {}).get("release-count", 0):
             break
-    releases.sort(key=lambda r: (r.get("date") or "9999", r.get("title") or ""))
-
-    # Include any releases linked directly from the recording lookup if browse did not return them.
-    known = {r["releaseId"] for r in releases}
-    for release in rec.get("releases") or []:
-        if release.get("id") in known:
+    best = {}
+    for release in releases:
+        group = release.get("release-group") or {}
+        secondary = {str(x).lower() for x in group.get("secondary-types") or []}
+        if secondary & SKIP_SECONDARY:
             continue
-        releases.append({"releaseId": release.get("id", ""), "title": release.get("title") or "",
-                         "date": release.get("date") or None,
-                         "datePrecision": "year" if year_of(release.get("date")) else "unknown",
-                         "releaseGroupId": (release.get("release-group") or {}).get("id"),
-                         "releaseGroupFirstReleaseDate": (release.get("release-group") or {}).get("first-release-date"),
-                         "country": release.get("country"), "status": release.get("status")})
-    releases.sort(key=lambda r: (r.get("date") or "9999", r.get("title") or ""))
+        key = group.get("id") or release.get("id")
+        date = release.get("date") or "9999"
+        if key not in best or date < (best[key].get("date") or "9999"):
+            best[key] = release
+    chosen = sorted(best.values(), key=lambda x: x.get("date") or "9999")
+    return [r["id"] for r in chosen if r.get("id")]
 
-    for release in releases:
-        unique_append(source_ids, release.get("releaseId"))
 
-    session_date = min(recording_dates) if recording_dates else None
-    if session_date:
-        recording_date = date_obj(session_date, status="documented", confidence="high",
-                                  source_ids=[mbid], note="MusicBrainz recording relationship date; verify underlying session documentation.")
-    else:
-        first_dated = next((r.get("date") for r in releases if year_of(r.get("date"))), None)
-        first_dated = first_dated or rec.get("first-release-date")
-        recording_date = date_obj(first_dated, status="estimated", confidence="low",
-                                  source_ids=[r["releaseId"] for r in releases if r.get("date") == first_dated],
-                                  note="Estimated from the earliest dated MusicBrainz release appearance; not a verified recording/session date.")
-
-    earliest = next((r.get("date") for r in releases if year_of(r.get("date"))), None)
-    if earliest:
-        earliest_release = date_obj(earliest, status="estimated", confidence="medium",
-                                    source_ids=[r["releaseId"] for r in releases if r.get("date") == earliest],
-                                    note="Earliest dated MusicBrainz release appearance found by browsing this recording's releases; not proof of the first historical issue.")
-    else:
-        earliest_release = date_obj(None, note="No dated release appearance was found in the MusicBrainz browse results.")
-
-    isrcs = []
-    for code in rec.get("isrcs") or summary.get("isrcs") or []:
-        unique_append(isrcs, code)
-
-    # Attach composer/lyricist roles to their people, preserving source and work.
-    for role, ids in (("composer", composer_ids), ("lyricist", lyricist_ids)):
-        for pid in ids:
-            if not any(c["personId"] == pid and c["role"] == role for c in credits):
-                credits.append({"personId": pid, "role": role, "instruments": [],
-                                "status": "source_credit", "source": "MusicBrainz work relationship"})
-
-    recording = {
-        "id": mbid,
-        "title": rec.get("title") or summary.get("title") or "",
-        "disambiguation": rec.get("disambiguation") or "",
-        "durationMs": rec.get("length") or summary.get("length"),
-        "recordingDate": recording_date,
-        "recordingDateCandidates": [],
-        "earliestReleaseDate": earliest_release,
-        "earliestReleaseCandidates": [],
-        "credits": credits,
-        "works": works,
-        "genres": [g.get("name") for g in rec.get("genres") or [] if g.get("name")],
-        "styles": [],
-        "releases": releases,
-        "identifiers": {"musicbrainz": mbid, "isrcs": isrcs},
-        "sources": [
-            {"source": "MusicBrainz JSON web service", "sourceId": mbid,
-             "url": f"https://musicbrainz.org/recording/{mbid}",
-             "note": "Recording lookup with artist credits, ISRCs, recording-level relationships and work-level relationships; collection logic adapted from jazz-search."},
-        ],
-        "reviewStatus": "needs_review",
-        "spotify": {"status": "not_checked",
-                    "note": "Spotify matching is a separate staged pass. No absence or match is inferred by this metadata build."},
-        "_people": people,
+def parse_release(release, store):
+    release_id = release.get("id")
+    release_date = release.get("date") or None
+    album = release.get("title") or ""
+    release_group = release.get("release-group") or {}
+    rel_ref = {
+        "releaseId": release_id, "title": album, "date": release_date,
+        "datePrecision": "day" if re.match(r"^\d{4}-\d{2}-\d{2}$", release_date or "") else
+                         "month" if re.match(r"^\d{4}-\d{2}$", release_date or "") else
+                         "year" if year_of(release_date) else "unknown",
+        "releaseGroupId": release_group.get("id"),
+        "releaseGroupFirstReleaseDate": release_group.get("first-release-date"),
+        "country": release.get("country"), "status": release.get("status"),
     }
-    for release in releases:
-        recording["sources"].append({"source": "MusicBrainz release browse",
-                                     "sourceId": release["releaseId"],
-                                     "url": f"https://musicbrainz.org/release/{release['releaseId']}",
-                                     "note": "Release appearance linked to this recording; release date is not treated as a verified session date."})
-    return recording
+    rel_artist_names = []
+    for credit in release.get("artist-credit") or []:
+        artist = credit.get("artist") or {}
+        add_unique(rel_artist_names, artist.get("name") or credit.get("name"))
+
+    added = 0
+    for medium in release.get("media") or []:
+        for track in medium.get("tracks") or []:
+            rec = track.get("recording")
+            if not rec or not rec.get("id"):
+                continue
+            mbid = rec["id"]
+            r = store["recordings"].get(mbid)
+            if r is None:
+                r = {
+                    "id": mbid, "title": rec.get("title") or track.get("title") or "",
+                    "disambiguation": rec.get("disambiguation") or "", "durationMs": rec.get("length"),
+                    "lead": [], "performers": [], "composers": [], "lyricists": [],
+                    "works": {}, "isrcs": [], "recordingDates": [], "releases": [],
+                    "releaseDate": release_date, "album": album, "releaseIds": [],
+                    "firstReleaseDate": rec.get("first-release-date"),
+                }
+                store["recordings"][mbid] = r
+                added += 1
+            if release_id and release_id not in r["releaseIds"]:
+                r["releaseIds"].append(release_id)
+                r["releases"].append(dict(rel_ref))
+            # Match jazz-search's primary artist-credit + recording ISRC collection.
+            for artist_id in artist_credit_ids(rec.get("artist-credit") or track.get("artist-credit") or [], store["people"]):
+                add_unique(r["lead"], artist_id)
+            for code in rec.get("isrcs") or []:
+                add_unique(r["isrcs"], code)
+
+            for relation in rec.get("relations") or []:
+                typ = (relation.get("type") or "").lower()
+                target_type = relation.get("target-type")
+                if target_type == "artist" and typ in PERF_TYPES and relation.get("artist"):
+                    artist = relation["artist"]
+                    aid = register_person(store["people"], artist)
+                    attrs = [str(x).lower() for x in (relation.get("attributes") or [])
+                             if str(x).lower() not in MODIFIER_ATTRS]
+                    roles = attrs if attrs and typ in ("instrument", "performer", "vocal") else [DEFAULT_ROLE.get(typ, typ)]
+                    for role in roles:
+                        entry = {"personId": pid(aid), "role": role, "instruments": [],
+                                 "creditedAs": artist.get("name") or None,
+                                 "status": "source_credit", "source": "MusicBrainz recording relationship"}
+                        if not any(x["personId"] == entry["personId"] and x["role"] == role for x in r["performers"]):
+                            r["performers"].append(entry)
+                elif target_type == "work" and typ == "performance" and relation.get("work"):
+                    work = relation["work"]
+                    wid = work.get("id")
+                    if not wid:
+                        continue
+                    w = r["works"].setdefault(wid, {
+                        "id": wid, "title": work.get("title") or "", "composerIds": [],
+                        "lyricistIds": [], "compositionBegin": None,
+                        "firstReleaseDate": work.get("first-release-date"),
+                    })
+                    for wr in work.get("relations") or []:
+                        if wr.get("target-type") != "artist" or not wr.get("artist"):
+                            continue
+                        artist = wr["artist"]
+                        aid = register_person(store["people"], artist)
+                        wt = (wr.get("type") or "").lower()
+                        role = "composer" if wt in ("composer", "writer") else "lyricist" if wt == "lyricist" else None
+                        if role:
+                            target = w["composerIds"] if role == "composer" else w["lyricistIds"]
+                            add_unique(target, pid(aid))
+                            if role == "composer":
+                                add_unique(r["composers"], pid(aid))
+                            else:
+                                add_unique(r["lyricists"], pid(aid))
+                            begin = year_of(wr.get("begin"))
+                            if begin:
+                                w["compositionBegin"] = begin if not w["compositionBegin"] else min(w["compositionBegin"], begin)
+                elif target_type in ("place", "event", "area") and "record" in typ:
+                    date_value = relation.get("begin") or relation.get("end")
+                    if date_value:
+                        add_unique(r["recordingDates"], date_value)
+    store["releases"][release_id] = {
+        "title": album, "artist": " / ".join(rel_artist_names), "date": release_date,
+        "recordings": [t.get("recording", {}).get("id") for medium in release.get("media") or []
+                       for t in medium.get("tracks") or [] if t.get("recording", {}).get("id")],
+    }
+    return added
 
 
-def fetch_life_dates(mb: MusicBrainz, people: dict[str, dict[str, Any]]):
+def fetch_work_composers(mb, store):
+    # The release lookup can include work-level relationships. Fill any gaps with
+    # one work lookup, just as jazz-search follows work relationships when present.
+    seen = set()
+    for rec in store["recordings"].values():
+        for work in rec["works"].values():
+            if work["id"] in seen or work["composerIds"] or work["lyricistIds"]:
+                continue
+            seen.add(work["id"])
+            detail = mb.get(f"work/{work['id']}", {"inc": "artist-rels", "fmt": "json"})
+            for relation in (detail or {}).get("relations") or []:
+                if relation.get("target-type") != "artist" or not relation.get("artist"):
+                    continue
+                artist = relation["artist"]
+                aid = register_person(store["people"], artist)
+                typ = (relation.get("type") or "").lower()
+                role = "composer" if typ in ("composer", "writer") else "lyricist" if typ == "lyricist" else None
+                if role:
+                    ids = work["composerIds"] if role == "composer" else work["lyricistIds"]
+                    add_unique(ids, pid(aid))
+                    add_unique(rec["composers"] if role == "composer" else rec["lyricists"], pid(aid))
+                    begin = year_of(relation.get("begin"))
+                    if begin and (not work["compositionBegin"] or begin < work["compositionBegin"]):
+                        work["compositionBegin"] = begin
+
+
+def fetch_life_dates(mb, people):
     ids = list(people)
     for start in range(0, len(ids), 40):
         chunk = ids[start:start + 40]
         query = "arid:(" + " OR ".join(chunk) + ")"
         result = mb.get("artist", {"query": query, "limit": 100, "fmt": "json"})
-        by_id = {a.get("id"): a for a in (result or {}).get("artists") or []}
+        found = {a.get("id"): a for a in (result or {}).get("artists") or []}
         for mbid in chunk:
-            artist = by_id.get(mbid)
+            artist = found.get(mbid)
             if not artist:
                 continue
-            lifespan = artist.get("life-span") or {}
-            birth = year_of(lifespan.get("begin"))
-            death = year_of(lifespan.get("end"))
-            people[mbid]["birthDate"] = str(birth) if birth else None
-            people[mbid]["deathDate"] = str(death) if death else None
-            people[mbid]["disambiguation"] = artist.get("disambiguation") or people[mbid].get("disambiguation")
+            life = artist.get("life-span") or {}
+            people[mbid]["birthDate"] = str(year_of(life.get("begin"))) if year_of(life.get("begin")) else None
+            people[mbid]["deathDate"] = str(year_of(life.get("end"))) if year_of(life.get("end")) else None
+            if artist.get("disambiguation"):
+                people[mbid]["disambiguation"] = artist["disambiguation"]
+
+
+def target_match_score(rec, target_title, target_artist, people, old_mbid):
+    title_norm = norm(rec["title"])
+    wanted_title = norm(target_title)
+    if title_norm == wanted_title:
+        score = 100
+        reasons = ["exact recording title"]
+    elif wanted_title in title_norm or title_norm in wanted_title:
+        score = 45
+        reasons = ["partial recording title"]
+    else:
+        return -1, []
+    artist_names = [norm(people.get(a, {}).get("name")) for a in rec["lead"]]
+    performer_names = [norm(p.get("creditedAs") or people.get(next((k for k,v in people.items() if pid(k)==p["personId"]), ""), {}).get("name"))
+                       for p in rec["performers"]]
+    wanted_artist = norm(target_artist).removeprefix("the ")
+    lead_hit = any(n == wanted_artist or n.removeprefix("the ") == wanted_artist for n in artist_names)
+    perf_hit = any(n == wanted_artist or n.removeprefix("the ") == wanted_artist for n in performer_names)
+    partial = any(wanted_artist in n or n in wanted_artist for n in artist_names + performer_names if n)
+    if lead_hit:
+        score += 55
+        reasons.append("exact release/recording artist credit")
+    elif perf_hit:
+        score += 50
+        reasons.append("exact recording performer credit")
+    elif partial:
+        score += 20
+        reasons.append("partial artist name")
+    else:
+        return -1, []
+    if old_mbid and rec["id"] == old_mbid:
+        score += 3
+        reasons.append("same recording ID as previous pilot")
+    return score, reasons
+
+
+def build_archive_record(rec, selection, people):
+    release_list = sorted(rec["releases"], key=lambda x: (x.get("date") or "9999", x.get("title") or ""))
+    sources = [{"source": "MusicBrainz JSON web service", "sourceId": rec["id"],
+                "url": f"https://musicbrainz.org/recording/{rec['id']}",
+                "note": "Recording-level credits, ISRCs, release appearances and recording/work relationships collected using the jazz-search artist-discography pipeline."}]
+    for release in release_list:
+        sources.append({"source": "MusicBrainz release lookup", "sourceId": release["releaseId"],
+                        "url": f"https://musicbrainz.org/release/{release['releaseId']}",
+                        "note": "Official release selected as the earliest release in its MusicBrainz release group, following jazz-search's release-group deduplication rule."})
+    session_date = min(rec["recordingDates"]) if rec["recordingDates"] else None
+    if session_date:
+        recording_date = date_obj(session_date, "documented", "high", [rec["id"]],
+                                  "MusicBrainz recording-related date; underlying session documentation should still be reviewed.")
+    else:
+        fallback = next((r.get("date") for r in release_list if year_of(r.get("date"))), None) or rec.get("firstReleaseDate")
+        recording_date = date_obj(fallback, "estimated", "low",
+                                  [r["releaseId"] for r in release_list if r.get("date") == fallback],
+                                  "Estimated from earliest dated official MusicBrainz release appearance in the crawled artist discographies; not a verified session date.")
+    earliest_release_value = next((r.get("date") for r in release_list if year_of(r.get("date"))), None)
+    earliest_release = date_obj(earliest_release_value, "estimated", "medium",
+                                [r["releaseId"] for r in release_list if r.get("date") == earliest_release_value],
+                                "Earliest dated official release appearance found in the crawled artist discographies; not proof of the first historical issue.")
+    credits = []
+    for aid in rec["lead"]:
+        credits.append({"personId": pid(aid), "role": "artist_credit", "instruments": [],
+                        "creditedAs": people.get(aid, {}).get("name"), "status": "source_credit",
+                        "source": "MusicBrainz artist credit"})
+    credits.extend(rec["performers"])
+    works = []
+    for work in rec["works"].values():
+        works.append({
+            "id": work["id"], "title": work["title"],
+            "composerIds": work["composerIds"], "lyricistIds": work["lyricistIds"],
+            "firstReleaseDate": work["firstReleaseDate"],
+            "compositionDate": date_obj(str(work["compositionBegin"]) if work["compositionBegin"] else None,
+                                         "estimated" if work["compositionBegin"] else "unknown",
+                                         "low" if work["compositionBegin"] else "unknown",
+                                         [work["id"]] if work["compositionBegin"] else [],
+                                         "Year from composer relationship begin date; not necessarily the composition date." if work["compositionBegin"] else "No composition date established."),
+        })
+    for role, ids in (("composer", rec["composers"]), ("lyricist", rec["lyricists"])):
+        for person_id in ids:
+            credits.append({"personId": person_id, "role": role, "instruments": [],
+                            "status": "source_credit", "source": "MusicBrainz work relationship"})
+    # Preserve separate assertion provenance when one person has multiple roles.
+    deduped = []
+    seen = set()
+    for credit in credits:
+        key = (credit.get("personId"), credit.get("role"), tuple(credit.get("instruments") or []), credit.get("workTitle"))
+        if key not in seen:
+            seen.add(key)
+            deduped.append(credit)
+    return {
+        "id": rec["id"], "title": rec["title"], "disambiguation": rec["disambiguation"],
+        "durationMs": rec["durationMs"], "recordingDate": recording_date,
+        "recordingDateCandidates": [], "earliestReleaseDate": earliest_release,
+        "earliestReleaseCandidates": [], "credits": deduped, "works": works,
+        "genres": [], "styles": [], "releases": release_list,
+        "identifiers": {"musicbrainz": rec["id"], "isrcs": rec["isrcs"]},
+        "sources": sources, "reviewStatus": "needs_review",
+        "canonicalLookup": {"source": "MusicBrainz artist discography crawl",
+                            "score": selection["score"], "candidateCount": selection["candidateCount"],
+                            "candidates": selection["candidates"]},
+        "spotify": {"status": "not_checked",
+                    "note": "Spotify matching is a separate stage; no match or absence is inferred by metadata collection."},
+    }
 
 
 def main():
@@ -427,93 +468,111 @@ def main():
     old_recordings = archive.get("recordings") or []
     if len(old_recordings) != 20:
         raise RuntimeError(f"Safety check: expected the 20-recording pilot; found {len(old_recordings)}")
-    targets = [
-        ("Black Bottom Stomp", "Jelly Roll Morton"),
-        ("West End Blues", "Louis Armstrong"),
-        ("Ko-Ko", "Duke Ellington"),
-        ("Ornithology", "Charlie Parker"),
-        ("'Round Midnight", "Thelonious Monk"),
-        ("Strange Fruit", "Billie Holiday"),
-        ("Sing, Sing, Sing", "Benny Goodman"),
-        ("A Night in Tunisia", "Dizzy Gillespie"),
-        ("Lullaby of Birdland", "Sarah Vaughan"),
-        ("Moanin'", "Art Blakey"),
-        ("Take Five", "The Dave Brubeck Quartet"),
-        ("So What", "Miles Davis"),
-        ("Giant Steps", "John Coltrane"),
-        ("Goodbye Pork Pie Hat", "Charles Mingus"),
-        ("Lonely Woman", "Ornette Coleman"),
-        ("Birdland", "Weather Report"),
-        ("I Know You Know", "Esperanza Spalding"),
-        ("Misty", "Erroll Garner"),
-        ("St. Thomas", "Sonny Rollins"),
-        ("How High the Moon", "Ella Fitzgerald"),
-    ]
     old_by_title = {norm(r.get("title")): r for r in old_recordings}
     mb = MusicBrainz()
-    built = []
-    all_people: dict[str, dict[str, Any]] = {}
-    report = {"startedAt": utcnow(), "method": "jazz-search-style MusicBrainz recording and release enrichment",
-              "recordings": [], "errors": []}
+    store = {"recordings": {}, "releases": {}, "people": {}}
+    report = {"startedAt": now(), "method": "jazz-search artist discovery -> official release-group crawl -> track-level credits/works/ISRCs -> batched life dates",
+              "artists": [], "recordings": [], "errors": []}
 
-    for index, (title, artist) in enumerate(targets, 1):
-        print(f"[{index}/20] Discovering {title} — {artist}", flush=True)
+    # Seed this small pilot with the 20 artists already represented by the requested tracks.
+    # The crawling, release-group filtering, recording parsing and life-date steps mirror jazz-search.
+    for index, (_, artist_name) in enumerate(TARGETS, 1):
+        print(f"[artist {index}/20] Resolving {artist_name}", flush=True)
+        try:
+            artist, artist_selection = resolve_artist(mb, artist_name)
+            register_person(store["people"], artist)
+            release_ids = list_release_candidates(mb, artist["id"])
+            report["artists"].append({"requested": artist_name, "musicbrainzId": artist["id"],
+                                      "resolvedName": artist.get("name"), "releaseGroups": len(release_ids),
+                                      "artistCandidates": artist_selection["candidates"]})
+            print(f"  {artist.get('name')}: {len(release_ids)} official release-group representatives", flush=True)
+            for rel_index, release_id in enumerate(release_ids, 1):
+                release = mb.get(f"release/{release_id}", {"inc": RELEASE_INC, "fmt": "json"})
+                if release:
+                    added = parse_release(release, store)
+                else:
+                    added = 0
+                if rel_index % 25 == 0:
+                    print(f"  {rel_index}/{len(release_ids)} releases read; "
+                          f"{len(store['recordings'])} distinct recordings collected", flush=True)
+            print(f"  completed {artist.get('name')}", flush=True)
+        except Exception as exc:
+            report["errors"].append({"artist": artist_name, "error": str(exc)})
+            print(f"  ARTIST ERROR: {exc}", flush=True)
+
+    # Work out missing composer/lyricist links before selecting the 20 requested recordings.
+    fetch_work_composers(mb, store)
+    selected = []
+    for title, artist_name in TARGETS:
         old = old_by_title.get(norm(title), {})
         old_mbid = (old.get("identifiers") or {}).get("musicbrainz")
-        try:
-            summary, selection = choose_recording(mb, title, artist, old_mbid)
-            recording = extract_recording(mb, summary)
-            for mbid, person in recording.pop("_people").items():
-                all_people[mbid] = person
-            recording["canonicalLookup"] = {
-                "source": "MusicBrainz recording search (jazz-search-style discovery)",
-                "score": selection["score"],
-                "candidateCount": selection["candidateCount"],
-                "candidates": selection["candidates"],
-            }
-            if selection["ambiguous"]:
-                recording["reviewStatus"] = "needs_review"
-                recording["titleReviewFlags"] = ["Multiple close MusicBrainz recording candidates; review recording identity."]
-            # Preserve the old Spotify state only as state; it is not asserted by this builder.
-            recording["spotify"] = old.get("spotify") or {"status": "not_checked",
-                "note": "Spotify matching is separate; no result inferred by metadata collection."}
-            built.append(recording)
-            report["recordings"].append({
-                "title": title, "artist": artist, "musicbrainzId": recording["id"],
-                "credits": len(recording["credits"]), "works": len(recording["works"]),
-                "releaseAppearances": len(recording["releases"]), "isrcs": len(recording["identifiers"]["isrcs"]),
-                "candidateCount": selection["candidateCount"], "ambiguous": selection["ambiguous"],
-                "selectionReasons": selection["reasons"],
-            })
-            print(f"  selected {recording['id']}; {len(recording['credits'])} credits, "
-                  f"{len(recording['releases'])} release appearances", flush=True)
-        except Exception as exc:
-            report["errors"].append({"title": title, "artist": artist, "error": str(exc)})
-            print(f"  ERROR: {exc}", flush=True)
+        ranked = []
+        for rec in store["recordings"].values():
+            score, reasons = target_match_score(rec, title, artist_name, store["people"], old_mbid)
+            if score >= 0:
+                ranked.append((score, rec, reasons))
+        ranked.sort(key=lambda x: (-x[0], x[1]["id"]))
+        if not ranked:
+            report["errors"].append({"title": title, "artist": artist_name,
+                                     "error": "No matching recording found in the crawled official artist releases."})
+            continue
+        score, rec, reasons = ranked[0]
+        near = [x for x in ranked if score - x[0] <= 5]
+        selection = {"score": score, "candidateCount": len(ranked),
+                     "ambiguous": len({x[1]["id"] for x in near}) > 1,
+                     "candidates": [{"id": x[1]["id"], "title": x[1]["title"], "score": x[0],
+                                     "reasons": x[2]} for x in ranked[:5]],
+                     "reasons": reasons}
+        selected.append((title, artist_name, rec, selection))
+        report["recordings"].append({
+            "title": title, "artist": artist_name, "musicbrainzId": rec["id"],
+            "credits": len(rec["lead"]) + len(rec["performers"]) + len(rec["composers"]) + len(rec["lyricists"]),
+            "works": len(rec["works"]), "releaseAppearances": len(rec["releases"]),
+            "isrcs": len(rec["isrcs"]), "candidateCount": len(ranked),
+            "ambiguous": selection["ambiguous"], "selectionReasons": reasons,
+        })
+        print(f"SELECTED {title}: {rec['id']} ({len(rec['releases'])} release appearances)", flush=True)
 
-    if len(built) != 20:
-        report["finishedAt"] = utcnow()
+    if len(selected) != 20:
+        report["finishedAt"] = now()
         report["musicBrainzRequests"] = mb.calls
-        Path("jazz-search-style-build-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-        raise RuntimeError(f"Refusing to replace archive: only {len(built)}/20 recordings built. See build report.")
+        Path("jazz-search-style-build-report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        raise RuntimeError(f"Refusing to replace archive: only {len(selected)}/20 target recordings found. See report.")
 
-    print(f"Fetching life dates for {len(all_people)} unique people", flush=True)
-    fetch_life_dates(mb, all_people)
-    people = sorted(all_people.values(), key=lambda p: (norm(p["name"]), p["id"]))
-    for person in people:
-        person.pop("disambiguation", None) if not person.get("disambiguation") else None
-    for recording in built:
-    archive["generatedAt"] = utcnow()
-    archive["sourceDataset"] = "jazz-search-style-musicbrainz-recording-release-crawl"
-    archive["recordings"] = built
+    selected_person_ids = set()
+    for _, _, rec, _ in selected:
+        selected_person_ids.update(rec["lead"])
+        selected_person_ids.update(p["personId"] for p in rec["performers"])
+        selected_person_ids.update(rec["composers"])
+        selected_person_ids.update(rec["lyricists"])
+    selected_people = {mbid: person for mbid, person in store["people"].items() if pid(mbid) in selected_person_ids}
+    print(f"Fetching life dates for {len(selected_people)} unique people", flush=True)
+    fetch_life_dates(mb, selected_people)
+
+    recordings = []
+    for title, artist_name, rec, selection in selected:
+        item = build_archive_record(rec, selection, selected_people)
+        if selection["ambiguous"]:
+            item["titleReviewFlags"] = ["Multiple close recordings found in the crawled artist releases; review take/version identity."]
+        recordings.append(item)
+    people = sorted(selected_people.values(), key=lambda p: (norm(p["name"]), p["id"]))
+    archive["generatedAt"] = now()
+    archive["sourceDataset"] = "jazz-search-style-artist-release-recording-crawl"
+    archive["recordings"] = recordings
     archive["people"] = people
-    ARCHIVE_PATH.write_text(json.dumps(archive, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    report["finishedAt"] = utcnow()
+
+    report["finishedAt"] = now()
     report["musicBrainzRequests"] = mb.calls
+    report["recordingCount"] = len(recordings)
     report["people"] = len(people)
-    report["recordingCount"] = len(built)
+    report["totalReleaseGroupsCrawled"] = sum(a.get("releaseGroups", 0) for a in report["artists"])
+    report["distinctRecordingsCollected"] = len(store["recordings"])
+    report["totalReleaseAppearancesForSelectedTracks"] = sum(len(r["releases"]) for r in recordings)
+    ARCHIVE_PATH.write_text(json.dumps(archive, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     Path("jazz-search-style-build-report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"BUILT {len(built)} recordings, {len(people)} people using {mb.calls} MusicBrainz requests", flush=True)
+    print(f"BUILT {len(recordings)} target recordings from {report['totalReleaseGroupsCrawled']} release-group representatives; "
+          f"{len(store['recordings'])} distinct recordings crawled; {len(people)} people; "
+          f"{mb.calls} MusicBrainz requests", flush=True)
 
 
 if __name__ == "__main__":
