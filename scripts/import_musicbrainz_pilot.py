@@ -173,6 +173,10 @@ def artist_credit_rows(row, session):
             "deathDate": life.get("end"),
             "lifeSpanEnded": life.get("ended"),
             "biographyDateStatus": "source_supplied" if life.get("begin") or life.get("end") else "unknown",
+            "personAliases": [
+                alias.get("name") for alias in detail.get("aliases", [])
+                if alias.get("name")
+            ],
             "artistLookupError": detail.get("_lookupError"),
         })
     return credits
@@ -334,7 +338,7 @@ def main():
                 })
 
     payload = {
-        "schemaVersion": 2,
+        "schemaVersion": 3,
         "dataset": "musicbrainz-recording-pilot",
         "generatedAt": datetime.now(timezone.utc).isoformat(),
         "recordCount": len(records),
