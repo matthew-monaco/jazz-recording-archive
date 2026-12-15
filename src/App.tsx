@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import archive from './data/archive.json'
-import type { ArchiveData, Person, Recording } from './types/recording'
+import type { ArchiveData, Person, Recording, SpotifyCandidate } from './types/recording'
 import { filterRecordings } from './services/search'
 
 const data = archive as ArchiveData
@@ -12,19 +12,100 @@ function personLabel(p: Person): string {
   if (death) return p.name + ' (–' + death + ')'
   return p.name
 }
-function creditsFor(r: Recording, people: Person[]) {
+type CreditView = { person: Person; roles: string[]; instruments: string[]; candidate: boolean }
+function creditsFor(r: Recording, people: Person[]): CreditView[] {
   const byId = new Map(people.map(p => [p.id, p]))
   const grouped = new Map<string, { person: Person; roles: Set<string>; instruments: Set<string>; candidate: boolean }>()
   for (const c of r.credits) {
     const p = byId.get(c.personId)
     if (!p) continue
     const item = grouped.get(c.personId) ?? { person: p, roles: new Set<string>(), instruments: new Set<string>(), candidate: false }
-    item.roles.add(c.role.replace(/_/g, ' '))
+    item.roles.add(c.role.toLocaleLowerCase().replace(/_/g, ' '))
     c.instruments.forEach(x => item.instruments.add(x))
     if (c.status === 'candidate') item.candidate = true
     grouped.set(c.personId, item)
   }
-  return [...grouped.values()].map(x => ({ name: personLabel(x.person), roles: [...x.roles].join(', '), instruments: [...x.instruments].join(', '), candidate: x.candidate }))
+  return [...grouped.values()].map(x => ({ person: x.person, roles: [...x.roles], instruments: [...x.instruments], candidate: x.candidate }))
+}
+function dateLabel(date?: Recording['recordingDate']): string {
+  if (!date || date.status === 'unknown' || !date.display) return 'Unknown'
+  return date.display + (date.status === 'estimated' ? ' (estimated)' : date.status === 'documented' ? ' (documented)' : '')
+}
+function personCreditLabel(c: CreditView): string {
+  const instrument = c.instruments.join(', ')
+  return personLabel(c.person) + (instrument ? ', ' + instrument : '')
+}
+function spotifyCandidates(r: Recording): SpotifyCandidate[] {
+  if (r.spotify?.candidateMatches?.length) return [...r.spotify.candidateMatches].sort((a, b) => a.confidenceRank - b.confidenceRank)
+  return (r.spotify?.candidateTrackIds || []).map((trackId, index) => ({ trackId, confidenceRank: index + 1 }))
+}
+
+type SpotifyPlaybackState = { isPaused: boolean }
+type SpotifyEmbedController = {
+  togglePlay: () => void
+  destroy: () => void
+  addListener: (event: string, listener: (event: { data: SpotifyPlaybackState }) => void) => void
+}
+type SpotifyIframeApi = {
+  createController: (element: HTMLElement, options: { uri: string; width: number; height: number }, callback: (controller: SpotifyEmbedController) => void) => void
+}
+declare global {
+  interface Window {
+    onSpotifyIframeApiReady?: (api: SpotifyIframeApi) => void
+    __spotifyIframeApi?: SpotifyIframeApi
+  }
+}
+let spotifyApiPromise: Promise<SpotifyIframeApi> | null = null
+function getSpotifyIframeApi(): Promise<SpotifyIframeApi> {
+  if (window.__spotifyIframeApi) return Promise.resolve(window.__spotifyIframeApi)
+  if (spotifyApiPromise) return spotifyApiPromise
+  spotifyApiPromise = new Promise((resolve, reject) => {
+    const previous = window.onSpotifyIframeApiReady
+    window.onSpotifyIframeApiReady = api => {
+      window.__spotifyIframeApi = api
+      previous?.(api)
+      resolve(api)
+    }
+    let script = document.querySelector<HTMLScriptElement>('script[data-spotify-iframe-api]')
+    if (!script) {
+      script = document.createElement('script')
+      script.src = 'https://open.spotify.com/embed/iframe-api/v1'
+      script.async = true
+      script.dataset.spotifyIframeApi = 'true'
+      script.onerror = () => reject(new Error('Spotify player API could not be loaded'))
+      document.body.appendChild(script)
+    }
+  })
+  return spotifyApiPromise
+}
+function SpotifyTrackControl({ trackId, title }: { trackId: string; title: string }) {
+  const mount = useRef<HTMLDivElement>(null)
+  const controller = useRef<SpotifyEmbedController | null>(null)
+  const [ready, setReady] = useState(false)
+  const [playing, setPlaying] = useState(false)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let active = true
+    getSpotifyIframeApi().then(api => {
+      if (!active || !mount.current) return
+      api.createController(mount.current, { uri: 'spotify:track:' + trackId, width: 300, height: 80 }, instance => {
+        if (!active) { instance.destroy(); return }
+        controller.current = instance
+        setReady(true)
+        instance.addListener('playback_update', event => setPlaying(!event.data.isPaused))
+      })
+    }).catch(() => setFailed(true))
+    return () => {
+      active = false
+      controller.current?.destroy()
+      controller.current = null
+    }
+  }, [trackId])
+  return <div className="spotify-control">
+    <button className="spotify-play" disabled={!ready} onClick={() => controller.current?.togglePlay()}>{!ready ? 'Preparing Spotify…' : playing ? 'Ⅱ Pause' : '▶ Play'}</button>
+    <div className="spotify-player-host" ref={mount} aria-label={'Spotify player for ' + title} />
+    {failed && <a className="spotify-open-link" href={'https://open.spotify.com/track/' + trackId} target="_blank" rel="noreferrer">Open in Spotify</a>}
+  </div>
 }
 
 export default function App() {
@@ -40,7 +121,6 @@ export default function App() {
   const [to, setTo] = useState('')
   const [instrument, setInstrument] = useState('')
   const [expanded, setExpanded] = useState<string[]>([])
-  const [spotifyExpanded, setSpotifyExpanded] = useState<string[]>([])
   const peopleById = useMemo(() => new Map(data.people.map(p => [p.id, p])), [])
   const suggestions = useMemo(() => {
     const q = performerQuery.trim().toLocaleLowerCase()
@@ -99,26 +179,45 @@ export default function App() {
     </section>
     <section className="results"><div className="results-heading"><h2>Recordings</h2><span>{results.length} of {data.recordings.length}</span></div>
       {!results.length ? <div className="empty">No recordings match these filters. Try removing a person or date constraint.</div> : results.map(r => {
-        const credits=creditsFor(r,data.people), open=expanded.includes(r.id)
-        return <article className="record" key={r.id}><div className="record-main">
-          <div className="record-title-line"><h3>{r.title}</h3>{r.titleReviewFlags?.length ? <span className="review-flag">Title review</span> : null}</div>
-          <p className="credit-line">{credits.slice(0,5).map(c=>c.name).join(' · ') || 'No linked person credits in this source record'}</p>
-          <small>Recording date: {r.recordingDate.display || 'Not established'} · Earliest historical release: {r.earliestReleaseDate.display || 'Not established'}</small>
-          <button className="details-toggle" onClick={()=>toggleExpanded(r.id)}>{open?'Hide details':'Details & source metadata'}</button>
-          {open && <div className="record-details">
-            <p><strong>People and candidate credits</strong></p><ul>{credits.map((c,i)=><li key={r.id+i}>{c.name} — {c.roles}{c.instruments?' ('+c.instruments+')':''}{c.candidate?' · candidate / unreviewed':''}</li>)}</ul>
-            {r.works.length>0 && <p><strong>Linked works:</strong> {r.works.map(w=>w.title).join('; ')}</p>}
-            {r.releases.length>0 && <><p><strong>Known release entries:</strong></p><ul>{r.releases.slice(0,8).map(rel=><li key={rel.releaseId}>{rel.title}{rel.date?' ('+rel.date+')':''}{rel.country?' · '+rel.country:''}{rel.releaseGroupFirstReleaseDate?' · group date candidate '+rel.releaseGroupFirstReleaseDate:''}</li>)}</ul></>}
-            {r.earliestReleaseCandidates.length>0 && <p><strong>Release-group date candidates:</strong> {r.earliestReleaseCandidates.map(x=>(x.releaseGroupTitle||'Release group')+': '+x.date).join('; ')}. These are source-reported candidates, not verified earliest issues.</p>}
-            {r.recordingDateCandidates.length>0 && <p><strong>Unverified date clues:</strong> {r.recordingDateCandidates.map(x=>x.value).join(', ')}</p>}
-            <p className="source-line">Source: MusicBrainz · <a href={'https://musicbrainz.org/recording/'+r.id} target="_blank" rel="noreferrer">Open recording entry</a> · status: {r.reviewStatus}</p>
-          </div>}
-        </div><div className="spotify">
-          {(r.spotify?.status === 'matched' && r.spotify.trackId) ? <>
-            <button className="spotify-play" onClick={() => setSpotifyExpanded(old => old.includes(r.id) ? old.filter(x => x !== r.id) : [...old, r.id])}>{spotifyExpanded.includes(r.id) ? 'Hide Spotify player' : '▶ Play on Spotify'}</button>
-            {spotifyExpanded.includes(r.id) && <iframe className="spotify-player" title={'Spotify player for ' + r.title} src={'https://open.spotify.com/embed/track/' + encodeURIComponent(r.spotify.trackId)} width="300" height="152" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" />}
-          </> : (r.spotify?.status === 'not_found' || r.spotify?.status === 'not_found_on_spotify') ? <span className="spotify-missing">Not found on Spotify</span> : (r.spotify?.status === 'ambiguous') ? <span className="spotify-error">Multiple Spotify matches — review needed</span> : (r.spotify?.status === 'lookup_error') ? <span className="spotify-error">Spotify lookup unavailable</span> : <span>Spotify not checked</span>}
-        </div></article>
+        const credits = creditsFor(r, data.people)
+        const artists = credits.filter(c => c.roles.includes('artist credit'))
+        const performers = credits.filter(c => c.roles.some(role => ['instrument','vocal','performer','performing'].includes(role)))
+        const composers = credits.filter(c => c.roles.includes('composer'))
+        const lyricists = credits.filter(c => c.roles.includes('lyricist'))
+        const production = credits.filter(c => c.roles.some(role => ['producer','recording','recording engineer','engineer','mix','mastering'].some(x => role.includes(x))))
+        const displayed = new Set([...artists, ...performers, ...composers, ...lyricists, ...production])
+        const otherCredits = credits.filter(c => !displayed.has(c))
+        const candidates = spotifyCandidates(r)
+        const open = expanded.includes(r.id)
+        return <article className="record" key={r.id}>
+          <div className="record-main">
+            <div className="record-title-line"><h3>{r.title}</h3><span className="recording-date">Recording date: {dateLabel(r.recordingDate)}</span>{r.titleReviewFlags?.length ? <span className="review-flag">Title review</span> : null}</div>
+            <p className="record-primary"><strong>Artist:</strong> {artists.map(c => personLabel(c.person)).join(' · ') || 'Unknown'}</p>
+            <p className="record-primary"><strong>Performers:</strong> {performers.length ? performers.map(personCreditLabel).join(' · ') : 'Not established in the available credits'}</p>
+            {composers.length > 0 && <p className="record-primary"><strong>Composer:</strong> {composers.map(c => personLabel(c.person)).join(' · ')}</p>}
+            {lyricists.length > 0 && <p className="record-primary"><strong>Lyricist:</strong> {lyricists.map(c => personLabel(c.person)).join(' · ')}</p>}
+            {r.works.length > 0 && <p className="record-primary"><strong>Date of composition:</strong> {r.works.map(w => dateLabel(w.compositionDate)).join(' · ')}</p>}
+            <button className="details-toggle" onClick={()=>toggleExpanded(r.id)}>{open?'Hide details':'Other metadata & sources'}</button>
+            {open && <div className="record-details">
+              {r.works.length>0 && <><p><strong>Linked compositions:</strong></p><ul>{r.works.map(w=><li key={w.id}>{w.title}{w.firstReleaseDate?' · MusicBrainz first-release date '+w.firstReleaseDate+' (not a composition date)':''}</li>)}</ul></>}
+              <p><strong>Recording date evidence:</strong> {r.recordingDate.note || dateLabel(r.recordingDate)}</p>
+              <p><strong>Earliest historical release:</strong> {dateLabel(r.earliestReleaseDate)}</p>
+              {r.releases.length>0 && <><p><strong>Known release entries (not necessarily first issues):</strong></p><ul>{r.releases.slice(0,10).map(rel=><li key={rel.releaseId}>{rel.title}{rel.date?' ('+rel.date+')':''}{rel.country?' · '+rel.country:''}{rel.releaseGroupFirstReleaseDate?' · group date candidate '+rel.releaseGroupFirstReleaseDate:''}</li>)}</ul></>}
+              {r.earliestReleaseCandidates.length>0 && <p><strong>Release-group date candidates:</strong> {r.earliestReleaseCandidates.map(x=>(x.releaseGroupTitle||'Release group')+': '+x.date).join('; ')}. These are source-reported candidates, not verified earliest issues.</p>}
+              {r.recordingDateCandidates.length>0 && <p><strong>Unverified date clues:</strong> {r.recordingDateCandidates.map(x=>x.value).join(', ')}</p>}
+              {otherCredits.length>0 && <><p><strong>Other credits:</strong></p><ul>{otherCredits.map(c=><li key={c.person.id}>{personLabel(c.person)} — {c.roles.join(', ')}{c.candidate?' · unreviewed candidate':''}</li>)}</ul></>}
+              {production.length>0 && <><p><strong>Production credits (less prominent):</strong></p><ul>{production.map(c=><li key={c.person.id}>{personLabel(c.person)} — {c.roles.join(', ')}</li>)}</ul></>}
+              {r.spotify?.status === 'ambiguous' && candidates.length>0 && <><p><strong>Spotify candidates — highest confidence first</strong></p><ol className="spotify-candidate-list">{candidates.map(c=><li key={c.trackId}><a href={'https://open.spotify.com/track/'+c.trackId} target="_blank" rel="noreferrer">Candidate {c.confidenceRank} · Open in Spotify</a></li>)}</ol><p className="hint">{r.spotify.rankingMethod || 'MetaBrainz matching score order; numeric scores are not exposed by the service.'}</p></>}
+              <p className="source-line">Sources: {r.sources.map(s=>s.source).filter((v,i,a)=>a.indexOf(v)===i).join(' · ')} · <a href={'https://musicbrainz.org/recording/'+r.id} target="_blank" rel="noreferrer">Open MusicBrainz recording</a> · status: {r.reviewStatus}</p>
+            </div>}
+          </div>
+          <div className="spotify">
+            {(r.spotify?.status === 'matched' && r.spotify.trackId) ? <SpotifyTrackControl trackId={r.spotify.trackId} title={r.title} /> :
+              (r.spotify?.status === 'not_found' || r.spotify?.status === 'not_found_on_spotify') ? <span className="spotify-missing">No Spotify match found</span> :
+              (r.spotify?.status === 'ambiguous') ? <span className="spotify-error">Multiple Spotify matches · best-ranked first</span> :
+              (r.spotify?.status === 'lookup_error') ? <span className="spotify-error">Spotify lookup unavailable</span> : <span>Spotify not checked</span>}
+          </div>
+        </article>
       })}
     </section>
     <footer>Metadata-first research archive · candidate credits and dates require review</footer>
