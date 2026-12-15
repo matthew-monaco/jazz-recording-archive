@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Targeted port of jazz-search's artist -> release -> recording collection pipeline.
 
-This pilot starts from the same 20 seed artists/titles as the archive test, but
+Builder revision: 2026-12-15 discography-crawl pilot.\n\nThis pilot starts from the same 20 seed artists/titles as the archive test, but
 uses the jazz-search method: resolve artists, browse their official releases,
 choose the earliest official release per release group (excluding compilation,
 remix, demo and other secondary-only groups), fetch each release with recording,
