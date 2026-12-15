@@ -8,6 +8,11 @@ on:
         required: true
         type: string
         default: "49649532947"
+      index_run_id:
+        description: "Optional successful run containing canonical-recording-index; leave blank to build it once"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -18,7 +23,62 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  prepare-index:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      index_run_id: \${{ steps.index-source.outputs.run_id }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        if: inputs.index_run_id == ''
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install processing dependencies
+        if: inputs.index_run_id == ''
+        run: python -m pip install requests zstandard
+
+      - name: Retrieve saved canonical snapshot
+        if: inputs.index_run_id == ''
+        uses: actions/download-artifact@v5
+        with:
+          name: canonical-musicbrainz-snapshot
+          path: .
+          run-id: \${{ inputs.snapshot_run_id }}
+          github-token: \${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build reusable SQLite index (first run only)
+        if: inputs.index_run_id == ''
+        run: |
+          python -m py_compile scripts/generate_canonical_twenty.py
+          python scripts/generate_canonical_twenty.py --snapshot canonical-snapshot.tar.zst --index canonical-index.sqlite --build-index-only
+
+      - name: Upload reusable index
+        if: inputs.index_run_id == ''
+        uses: actions/upload-artifact@v5
+        with:
+          name: canonical-recording-index
+          path: canonical-index.sqlite
+          compression-level: 0
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Record index artifact source
+        id: index-source
+        shell: bash
+        run: |
+          if [ -n "\${{ inputs.index_run_id }}" ]; then
+            echo "run_id=\${{ inputs.index_run_id }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_id=\${{ github.run_id }}" >> "$GITHUB_OUTPUT"
+          fi
+
   generate-and-publish:
+    needs: prepare-index
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -33,23 +93,23 @@ jobs:
       - name: Install processing dependencies
         run: python -m pip install requests zstandard
 
-      - name: Retrieve the previously downloaded canonical snapshot
+      - name: Retrieve reusable canonical index
         uses: actions/download-artifact@v5
         with:
-          name: canonical-musicbrainz-snapshot
+          name: canonical-recording-index
           path: .
-          run-id: ${{ inputs.snapshot_run_id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: \${{ needs.prepare-index.outputs.index_run_id }}
+          github-token: \${{ secrets.GITHUB_TOKEN }}
 
       - name: Validate generator syntax
         run: python -m py_compile scripts/generate_canonical_twenty.py
 
-      - name: Scan saved snapshot and generate exactly twenty recordings
-        run: python scripts/generate_canonical_twenty.py --snapshot canonical-snapshot.tar.zst
+      - name: Generate exactly twenty recordings from indexed canonical data
+        run: python scripts/generate_canonical_twenty.py --index canonical-index.sqlite
 
       - name: Commit and deploy clean twenty-recording archive
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
