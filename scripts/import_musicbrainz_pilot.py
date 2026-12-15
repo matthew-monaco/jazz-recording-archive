@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
-"""Create a small, provenance-preserving MusicBrainz recording pilot."""
+"""Build a small, provenance-preserving MusicBrainz recording pilot.
+
+This is a discovery/research export, not a fully curated discography.
+Dates found only in disambiguation text remain unverified candidates.
+"""
 import json
+import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+
 import requests
 
 API = "https://musicbrainz.org/ws/2"
-USER_AGENT = "JazzRecordingArchive/0.1 (non-commercial research; GitHub Actions)"
+USER_AGENT = "JazzRecordingArchive/0.2 (non-commercial research; GitHub Actions)"
 ARTISTS = [
     "Jelly Roll Morton", "Louis Armstrong", "Duke Ellington",
     "Billie Holiday", "Charlie Parker", "Thelonious Monk",
@@ -15,41 +21,137 @@ ARTISTS = [
     "Ornette Coleman", "Weather Report", "Esperanza Spalding",
 ]
 PER_ARTIST = 5
+MIN_REQUEST_INTERVAL = 1.1
+MAX_ATTEMPTS = 5
+RETRYABLE_STATUS = {429, 500, 502, 503, 504}
+DATE_RE = re.compile(r"(?<!\d)(18\d{2}|19\d{2}|20\d{2})(?:[-/](0?[1-9]|1[0-2])(?:[-/](0?[1-9]|[12]\d|3[01]))?)?(?!\d)")
+last_request_at = 0.0
+artist_cache = {}
+
+
+def request_json(session, url, params=None):
+    """Rate-limit requests and retry transient API/server failures."""
+    global last_request_at
+    for attempt in range(MAX_ATTEMPTS):
+        wait = MIN_REQUEST_INTERVAL - (time.monotonic() - last_request_at)
+        if wait > 0:
+            time.sleep(wait)
+        try:
+            response = session.get(url, params=params, timeout=45)
+            last_request_at = time.monotonic()
+            if response.status_code in RETRYABLE_STATUS:
+                if attempt == MAX_ATTEMPTS - 1:
+                    response.raise_for_status()
+                retry_after = response.headers.get("Retry-After")
+                try:
+                    delay = float(retry_after) if retry_after else 2 ** attempt
+                except ValueError:
+                    delay = 2 ** attempt
+                time.sleep(min(max(delay, 1.0), 30.0))
+                continue
+            response.raise_for_status()
+            return response.json()
+        except (requests.Timeout, requests.ConnectionError):
+            last_request_at = time.monotonic()
+            if attempt == MAX_ATTEMPTS - 1:
+                raise
+            time.sleep(min(2 ** attempt, 30))
+    raise RuntimeError("Request retry loop ended unexpectedly")
+
 
 def get_recordings(session, artist):
-    response = session.get(
-        f"{API}/recording/",
-        params={"query": f'artist:"{artist}" AND tag:jazz', "fmt": "json", "limit": PER_ARTIST},
-        timeout=45,
+    return request_json(
+        session, f"{API}/recording/",
+        {"query": f'artist:"{artist}" AND tag:jazz', "fmt": "json", "limit": PER_ARTIST},
+    ).get("recordings", [])
+
+
+def get_recording_detail(session, mbid):
+    return request_json(
+        session, f"{API}/recording/{mbid}",
+        {"fmt": "json", "inc": "artists+artist-credits+releases+work-rels"},
     )
-    response.raise_for_status()
-    return response.json().get("recordings", [])
+
+
+def get_artist_detail(session, mbid):
+    if mbid not in artist_cache:
+        try:
+            artist_cache[mbid] = request_json(
+                session, f"{API}/artist/{mbid}",
+                {"fmt": "json", "inc": "aliases"},
+            )
+        except requests.RequestException as exc:
+            artist_cache[mbid] = {"_lookupError": str(exc)}
+    return artist_cache[mbid]
+
+
+def artist_credit_rows(row, session):
+    credits = []
+    for credit in row.get("artist-credit", []):
+        if not isinstance(credit, dict) or not isinstance(credit.get("artist"), dict):
+            continue
+        person = credit["artist"]
+        mbid = person.get("id")
+        detail = get_artist_detail(session, mbid) if mbid else {}
+        life = detail.get("life-span") or {}
+        credits.append({
+            "musicbrainzArtistId": mbid,
+            "name": person.get("name"),
+            "creditedAs": credit.get("name") or person.get("name"),
+            "creditJoinPhrase": credit.get("joinphrase", ""),
+            "disambiguation": detail.get("disambiguation") or person.get("disambiguation"),
+            "birthDate": life.get("begin"),
+            "deathDate": life.get("end"),
+            "lifeSpanEnded": life.get("ended"),
+            "biographyDateStatus": "source_supplied" if life.get("begin") or life.get("end") else "unknown",
+            "artistLookupError": detail.get("_lookupError"),
+        })
+    return credits
+
+
+def date_candidates(disambiguation):
+    """Extract year/month/day-looking strings without asserting they are session dates."""
+    candidates = []
+    for match in DATE_RE.finditer(disambiguation or ""):
+        raw = match.group(0)
+        precision = "day" if len(raw.split("-")) == 3 or len(raw.split("/")) == 3 else (
+            "month" if len(raw.split("-")) == 2 or len(raw.split("/")) == 2 else "year"
+        )
+        candidates.append({
+            "value": raw,
+            "precision": precision,
+            "status": "unverified_candidate",
+            "sourceField": "MusicBrainz recording disambiguation",
+            "note": "Date-like text only; not independently verified as the recording/session date.",
+        })
+    return candidates
+
 
 def main():
     session = requests.Session()
     session.headers.update({"User-Agent": USER_AGENT})
     records = {}
     search_log = []
-    for index, artist in enumerate(ARTISTS):
+
+    for artist in ARTISTS:
         try:
             rows = get_recordings(session, artist)
             search_log.append({"artistQuery": artist, "returned": len(rows), "status": "ok"})
-            for row in rows:
-                mbid = row.get("id")
-                if not mbid:
-                    continue
-                credits = []
-                for credit in row.get("artist-credit", []):
-                    if isinstance(credit, dict) and isinstance(credit.get("artist"), dict):
-                        person = credit["artist"]
-                        credits.append({
-                            "musicbrainzArtistId": person.get("id"),
-                            "name": person.get("name"),
-                            "creditedAs": credit.get("name") or person.get("name"),
-                            "creditJoinPhrase": credit.get("joinphrase", ""),
-                        })
+        except requests.RequestException as exc:
+            search_log.append({"artistQuery": artist, "returned": 0, "status": "error", "message": str(exc)})
+            continue
+
+        for row in rows:
+            mbid = row.get("id")
+            if not mbid or mbid in records:
+                continue
+            try:
+                detail = get_recording_detail(session, mbid)
+                # The lookup response is preferred, while retaining search-result fallbacks.
+                merged = {**row, **detail}
+                credits = artist_credit_rows(merged, session)
                 releases = []
-                for release in row.get("releases", []):
+                for release in merged.get("releases", []):
                     releases.append({
                         "musicbrainzReleaseId": release.get("id"),
                         "title": release.get("title"),
@@ -58,18 +160,43 @@ def main():
                         "status": release.get("status"),
                         "releaseGroupId": (release.get("release-group") or {}).get("id"),
                     })
+
+                work_relationships = []
+                for relation in merged.get("relations", []):
+                    if relation.get("type") == "performance":
+                        continue
+                    target = relation.get("work") or relation.get("artist") or {}
+                    work_relationships.append({
+                        "type": relation.get("type"),
+                        "targetType": "work" if relation.get("work") else ("artist" if relation.get("artist") else "other"),
+                        "targetId": target.get("id"),
+                        "targetName": target.get("title") or target.get("name"),
+                        "attributes": relation.get("attributes", []),
+                        "direction": relation.get("direction"),
+                        "source": "MusicBrainz recording relationship",
+                        "status": "candidate_credit_not_curated",
+                    })
+
+                disambiguation = merged.get("disambiguation")
                 records[mbid] = {
                     "musicbrainzRecordingId": mbid,
-                    "title": row.get("title"),
-                    "disambiguation": row.get("disambiguation"),
-                    "lengthMs": row.get("length"),
+                    "title": merged.get("title"),
+                    "disambiguation": disambiguation,
+                    "titleReviewFlags": (
+                        ["possible edition/remaster/take suffix; review canonical title"]
+                        if re.search(r"\b(remaster(?:ed)?|alternate|alt\.|take\s+\d+|bonus track)\b", merged.get("title") or "", re.I)
+                        else []
+                    ),
+                    "lengthMs": merged.get("length"),
                     "artistCredits": credits,
-                    "musicbrainzFirstReleaseDate": row.get("first-release-date"),
+                    "workRelationshipCandidates": work_relationships,
+                    "musicbrainzFirstReleaseDate": merged.get("first-release-date"),
                     "recordingDate": {
                         "value": None,
                         "status": "unknown",
-                        "note": "Search result does not establish a recording session date.",
+                        "note": "No verified recording/session date established by this import.",
                     },
+                    "recordingDateCandidates": date_candidates(disambiguation),
                     "releases": releases,
                     "source": {
                         "name": "MusicBrainz",
@@ -81,30 +208,45 @@ def main():
                     "reviewStatus": "unreviewed",
                     "limitations": [
                         "Artist credits are not a complete session-musician or instrument-credit list.",
+                        "Artist life-span dates are source-supplied biographical data, not independently verified here.",
+                        "Recording relationship candidates require role/work review; they are not automatically composer or lyricist credits.",
                         "First release date is not the recording date.",
-                        "Earliest historical release needs release-level verification.",
+                        "Release editions and reissues do not independently establish the earliest historical release.",
+                        "Search results are a small discovery sample, not a comprehensive jazz dataset.",
                     ],
                 }
-        except requests.RequestException as exc:
-            search_log.append({"artistQuery": artist, "returned": 0, "status": "error", "message": str(exc)})
-        if index < len(ARTISTS) - 1:
-            time.sleep(1.1)
+            except requests.RequestException as exc:
+                search_log.append({
+                    "artistQuery": artist, "recordingId": mbid,
+                    "returned": 0, "status": "recording_detail_error", "message": str(exc),
+                })
 
     payload = {
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "dataset": "musicbrainz-recording-pilot",
         "generatedAt": datetime.now(timezone.utc).isoformat(),
         "recordCount": len(records),
-        "selection": {"method": "small jazz-tagged artist-query sample", "perArtistLimit": PER_ARTIST, "artists": ARTISTS},
+        "selection": {
+            "method": "small jazz-tagged artist-query sample",
+            "perArtistLimit": PER_ARTIST,
+            "artists": ARTISTS,
+        },
         "searchLog": search_log,
+        "enrichmentSummary": {
+            "uniqueArtistLookups": len(artist_cache),
+            "artistLookupsWithErrors": sum(bool(v.get("_lookupError")) for v in artist_cache.values()),
+            "dateCandidatePolicy": "disambiguation text is retained only as unverified candidate evidence",
+        },
         "records": list(records.values()),
     }
     output = Path("artifacts/musicbrainz-pilot.json")
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"Wrote {len(records)} unique recording records to {output}")
+    print(f"Artist lookups: {len(artist_cache)}; errors: {payload['enrichmentSummary']['artistLookupsWithErrors']}")
     if not records:
         raise SystemExit("No recordings returned; inspect the search log and API availability.")
+
 
 if __name__ == "__main__":
     main()
