@@ -2,17 +2,23 @@
 
 This workflow is separate from the older artist-browse and three-recording workflows.
 
-## Discovery
+## Two-job, reusable snapshot workflow
 
-- Downloads the latest dated archive from the official MetaBrainz canonical-data directory.
-- Streams the zstd-compressed tar archive and scans `canonical_musicbrainz_data.csv`; it does not load the 23-million-row CSV into memory or rely on the failing Dataset Hoster lookup service.
-- Selects exact normalized recording-title and artist-credit matches for five fixed test pairs:
-  - Black Bottom Stomp — Jelly Roll Morton
-  - West End Blues — Louis Armstrong
-  - Ko-Ko — Duke Ellington
-  - Ornithology — Charlie Parker
-  - 'Round Midnight — Thelonious Monk
-- If any target is missing or the five IDs are not distinct, the workflow stops without publishing.
+1. The `download-snapshot` job discovers and downloads the latest dated official MetaBrainz canonical snapshot.
+2. It uploads the original compressed archive as the `canonical-musicbrainz-snapshot` GitHub Actions artifact with 30-day retention and no additional compression.
+3. The `generate-and-publish` job downloads that artifact, streams the CSV, enriches the five selected recordings, performs one batch Spotify-ID lookup, and publishes only if all five distinct recordings are resolved.
+
+If generation fails, use **Re-run failed jobs** on the same workflow run. GitHub Actions keeps the successful download job and its artifact, so the generator job can be retried without downloading the 2.22 GB source archive from MetaBrainz again. The artifact still has to be transferred from GitHub to the processing runner.
+
+## Test recordings
+
+- Black Bottom Stomp — Jelly Roll Morton
+- West End Blues — Louis Armstrong
+- Ko-Ko — Duke Ellington
+- Ornithology — Charlie Parker
+- 'Round Midnight — Thelonious Monk
+
+If any target is missing or the five IDs are not distinct, the workflow stops without publishing.
 
 ## Enrichment and limits
 
@@ -25,4 +31,4 @@ This workflow is separate from the older artist-browse and three-recording workf
 
 ## Data source
 
-MetaBrainz canonical MusicBrainz data is CC0, supplied as zstd-compressed CSV and updated twice monthly. The generator discovers the latest dated snapshot from the official directory at runtime. See the [canonical data documentation](https://musicbrainz.org/doc/Canonical_MusicBrainz_data) and [download directory](https://data.metabrainz.org/pub/musicbrainz/canonical_data/).
+MetaBrainz canonical MusicBrainz data is CC0, supplied as zstd-compressed CSV and updated twice monthly. See the [canonical data documentation](https://musicbrainz.org/doc/Canonical_MusicBrainz_data) and [download directory](https://data.metabrainz.org/pub/musicbrainz/canonical_data/).
