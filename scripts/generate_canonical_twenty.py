@@ -59,6 +59,10 @@ def norm(value):
     return re.sub(r"[^a-z0-9]+", " ", str(value or "").casefold()).strip()
 
 
+def norm_artist(value):
+    return re.sub(r'^the\\s+', '', norm(value))
+
+
 def request_json(session, method, url, *, json_body=None, params=None, mb_rate_limit=False):
     global _last_mb_request
     for attempt in range(5):
@@ -124,7 +128,7 @@ def download_canonical_dump(session, output_path):
 
 def canonical_batch_lookup(session, archive_path):
     """Stream-scan a previously downloaded canonical snapshot."""
-    targets = {(norm(title), norm(artist)): (title, artist) for title, artist in TARGETS}
+    targets = {(norm(title), norm_artist(artist)): (title, artist) for title, artist in TARGETS}
     matches = {key: [] for key in targets}
     archive_path = Path(archive_path)
     if not archive_path.is_file():
@@ -155,7 +159,7 @@ def canonical_batch_lookup(session, archive_path):
                 rows_seen = 0
                 for row in csv.DictReader(text_stream):
                     rows_seen += 1
-                    key = (norm(row.get("recording_name")), norm(row.get("artist_credit_name")))
+                    key = (norm(row.get("recording_name")), norm_artist(row.get("artist_credit_name")))
                     if key in matches:
                         matches[key].append(row)
                     if rows_seen % 2000000 == 0:
@@ -192,7 +196,7 @@ def canonical_batch_lookup(session, archive_path):
         selected.append(chosen)
     if len({x.get("recording_mbid") for x in selected}) != len(TARGETS):
         raise RuntimeError(f"Canonical dump did not resolve {len(TARGETS)} distinct recording MBIDs")
-    print("Resolved all five target pairs from the downloaded dump.", flush=True)
+    print(f"Resolved all {len(TARGETS)} target pairs from the downloaded dump.", flush=True)
     return selected
 
 def spotify_batch(session, recordings):
