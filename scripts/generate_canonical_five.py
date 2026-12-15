@@ -81,10 +81,10 @@ def unpack_rows(payload):
 
 
 def canonical_batch_lookup(session):
-    payload = {
-        "artist_credit_name": [artist for _, artist in TARGETS],
-        "recording_name": [title for title, _ in TARGETS],
-    }
+    payload = [
+        {"artist_credit_name": artist, "recording_name": title}
+        for title, artist in TARGETS
+    ]
     print(f"Submitting one canonical-index batch for {len(TARGETS)} recordings", flush=True)
     response = request_json(session, "POST", CANONICAL_URL, json_body=payload)
     rows = unpack_rows(response)
@@ -93,8 +93,8 @@ def canonical_batch_lookup(session):
     for title, artist in TARGETS:
         matches = []
         for row in rows:
-            row_title = row.get("recording_name") or row.get("recording") or row.get("title")
-            row_artist = row.get("artist_credit_name") or row.get("artist_credit") or row.get("artist")
+            row_title = row.get("recording_arg") or row.get("recording_name") or row.get("recording") or row.get("title")
+            row_artist = row.get("artist_credit_arg") or row.get("artist_credit_name") or row.get("artist_credit") or row.get("artist")
             if norm(row_title) == norm(title) and norm(row_artist) == norm(artist):
                 mbid = row.get("recording_mbid") or row.get("recording_id")
                 if mbid:
