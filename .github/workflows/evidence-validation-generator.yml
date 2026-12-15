@@ -1,0 +1,52 @@
+name: Generate cross-source evidence validation sample
+
+on:
+  workflow_dispatch:
+    inputs:
+      per_artist:
+        description: Maximum recordings sampled per seed artist (1–10)
+        required: true
+        default: "5"
+        type: choice
+        options:
+          - "3"
+          - "5"
+          - "8"
+          - "10"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jazz-evidence-validation
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install generator dependency
+        run: python -m pip install --upgrade requests
+
+      - name: Generate validation sample
+        run: |
+          python scripts/generate_evidence_validation.py \
+            --per-artist "${{ inputs.per_artist }}" \
+            --output artifacts/jazz-evidence-validation.json
+
+      - name: Upload validation artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: jazz-evidence-validation
+          path: artifacts/jazz-evidence-validation.json
+          if-no-files-found: error
+          retention-days: 30
