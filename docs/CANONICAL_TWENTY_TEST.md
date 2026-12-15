@@ -55,3 +55,10 @@ The canonical dataset is a representative-version mapping, not a complete list o
 
 - [Canonical MusicBrainz data documentation](https://musicbrainz.org/doc/Canonical_MusicBrainz_data)
 - [Official canonical dump directory](https://data.metabrainz.org/pub/musicbrainz/canonical_data/)
+
+
+## Reusable canonical lookup index
+
+The workflow now builds a compact SQLite index from the saved canonical snapshot on its first run and uploads it as the `canonical-recording-index` artifact (90-day retention). Leave the optional `index_run_id` input blank for that first run. On later runs, enter the run ID of the successful run that created the index; the workflow downloads and reuses it without scanning the full canonical dump again. Keep `snapshot_run_id` set to the snapshot used to build the index. The generator stores and checks both an index schema version and snapshot run ID, and refuses to query an index built from a different snapshot.
+
+The first index build still reads the full snapshot once. Later runs skip that scan and only query the indexed title/artist pairs. MusicBrainz and Spotify enrichment requests still run for each build. The publishing step fetches and rebases onto the latest `main` before pushing, to avoid losing work if another commit lands during generation.
