@@ -168,7 +168,7 @@ export default function App() {
       return sorted
     }
     if (sortMode === 'az') return sorted.sort((a,b) => {
-      const titleKey = (title: string) => title.normalize('NFKD').replace(/^[\\p{P}\\p{S}\\s]+/u, '')
+      const titleKey = (title: string) => title.normalize('NFKD').replace(/^[^\p{L}\p{N}]+/u, '')
       return titleKey(a.title).localeCompare(titleKey(b.title), undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id)
     })
     return sorted.sort((a,b) => {
