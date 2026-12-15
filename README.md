@@ -60,20 +60,22 @@ Each date stores display value, start/end when known, precision (`day`, `month`,
 7. Only then begin Spotify matching.
 
 
-## Cloud-based MusicBrainz pilot
+## Cloud-based MusicBrainz artist-browse import
 
-A small, manual GitHub Actions workflow creates a reviewable pilot artifact. It does not modify the live website or commit imported data automatically.
+A manual GitHub Actions workflow collects recordings by confirmed MusicBrainz artist identity. It uses paginated browse requests (up to 100 recordings per page), rather than searching for a small number of tracks and then making a separate detail request for every recording.
 
 1. Open Actions.
-2. Select Build MusicBrainz pilot dataset.
-3. Choose Run workflow and confirm.
-4. Open the completed run and download the musicbrainz-recording-pilot artifact.
+2. Select **Build MusicBrainz artist-browse dataset**.
+3. Choose **Run workflow** and confirm.
+4. Open the completed run and download the **musicbrainz-artist-browse** artifact.
 
-The pilot queries a small set of representative jazz artists, deduplicates by MusicBrainz recording MBID, and preserves source links. The enriched artifact includes source-supplied birth/death dates and aliases for linked people where available, raw recording-person relationship rows, grouped personnel candidates, work-credit candidates, individual release editions, and linked release-group metadata. Release groups include MusicBrainz first-release dates, primary/secondary types, and source IDs where returned. Repeated work lookups and person lookups are cached during a run.
+The importer resolves each artist name to one exact MusicBrainz artist name. If the result is ambiguous or has no exact match, it records the candidates for review and skips that artist rather than guessing. It browses recordings by artist MBID, then browses releases both by release-level artist credit and by track-level artist credit (`track_artist`) so appearances on various-artists releases can be found. Recordings, releases, and release groups are deduplicated by their MusicBrainz IDs. Release track appearances retain the medium and track position. Progress is checkpointed after each artist.
 
-A source-attributed credit such as `[traditional]` is retained as a valid composer/lyricist candidate; it is not treated as an ordinary biographical person. Grouped instrument candidates include only relationships explicitly typed as instruments; other relationship types remain separate.
+To reduce run time and API load, this first artist-browse pass makes **no per-recording detail lookups and no per-person or per-work biography lookups**. Person life dates and detailed composer/lyricist role enrichment are deliberately deferred to a later cached enrichment pass. MusicBrainz requests remain rate-limited to about one per second, as required by its API policy.
 
-This remains a discovery/review artifact, not a curated discography. It intentionally does not claim that artist credits are complete session credits, that candidate personnel or work roles are definitive, that first-release dates are recording dates, or that a search sample is a comprehensive jazz dataset. MusicBrainz release-group first-release dates are source-reported dates within a release group, not independent proof of the earliest historical issue of a recording; linked release/release-group lists are also subject to API result limits. Date clues extracted from disambiguation text remain unverified. The workflow does not publish the artifact to the live website.
+The artist-centric import is not a strict jazz-tag filter: it collects MusicBrainz-linked recordings for the selected artists, and genre/scope review remains a separate step. Artist credits are not complete session-musician credits. Recording dates remain unknown unless separately verified. MusicBrainz first-release dates are source assertions, not independent proof of the earliest historical issue. A source-attributed credit such as `[traditional]` remains a valid candidate credit and is not treated as an ordinary biographical person.
+
+The workflow creates a review artifact only. It does not modify the live website or commit imported data automatically.
 
 Person display convention for the website:
 - Deceased: Name (YYYY–YYYY)
