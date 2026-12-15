@@ -69,7 +69,9 @@ A small, manual GitHub Actions workflow creates a reviewable pilot artifact. It 
 3. Choose Run workflow and confirm.
 4. Open the completed run and download the musicbrainz-recording-pilot artifact.
 
-The pilot queries a small set of representative jazz artists, deduplicates by MusicBrainz recording MBID, and preserves source links. It intentionally does not claim that artist credits are complete session credits, that first-release dates are recording dates, or that a search sample is a comprehensive jazz dataset. Instrument, work-credit and biographical enrichment are subsequent steps.
+The pilot queries a small set of representative jazz artists, deduplicates by MusicBrainz recording MBID, and preserves source links. The enriched artifact includes source-supplied birth/death dates and aliases for linked people where available, raw recording-person relationship rows, grouped personnel candidates, and work-credit candidates. Grouped instrument candidates include only relationships explicitly typed as instruments; other relationship types remain separate. Repeated work lookups and person lookups are cached during a run.
+
+This remains a discovery/review artifact, not a curated discography. It intentionally does not claim that artist credits are complete session credits, that candidate personnel or work roles are definitive, that first-release dates are recording dates, or that a search sample is a comprehensive jazz dataset. Date clues extracted from disambiguation text remain unverified. The workflow does not publish the artifact to the live website.
 
 Person display convention for the website:
 - Deceased: Name (YYYY–YYYY)
