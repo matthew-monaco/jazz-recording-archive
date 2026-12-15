@@ -30,6 +30,11 @@ jobs:
       - name: Validate matcher syntax
         run: python -m py_compile scripts/match_spotify_direct.py
 
+      - name: Validate site build
+        run: |
+          npm install
+          npm run build
+
       - name: Match existing twenty recordings against Spotify
         env:
           SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
