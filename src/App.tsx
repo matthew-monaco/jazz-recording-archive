@@ -40,6 +40,7 @@ export default function App() {
   const [to, setTo] = useState('')
   const [instrument, setInstrument] = useState('')
   const [expanded, setExpanded] = useState<string[]>([])
+  const [spotifyExpanded, setSpotifyExpanded] = useState<string[]>([])
   const peopleById = useMemo(() => new Map(data.people.map(p => [p.id, p])), [])
   const suggestions = useMemo(() => {
     const q = performerQuery.trim().toLocaleLowerCase()
@@ -112,9 +113,14 @@ export default function App() {
             {r.recordingDateCandidates.length>0 && <p><strong>Unverified date clues:</strong> {r.recordingDateCandidates.map(x=>x.value).join(', ')}</p>}
             <p className="source-line">Source: MusicBrainz · <a href={'https://musicbrainz.org/recording/'+r.id} target="_blank" rel="noreferrer">Open recording entry</a> · status: {r.reviewStatus}</p>
           </div>}
-        </div><span className="spotify">{r.spotify?.status==='not_found'?'Not found on Spotify':'Spotify matching: later phase'}</span></article>
+        </div><div className="spotify">
+          {(r.spotify?.status === 'matched' && r.spotify.trackId) ? <>
+            <button className="spotify-play" onClick={() => setSpotifyExpanded(old => old.includes(r.id) ? old.filter(x => x !== r.id) : [...old, r.id])}>{spotifyExpanded.includes(r.id) ? 'Hide Spotify player' : '▶ Play on Spotify'}</button>
+            {spotifyExpanded.includes(r.id) && <iframe className="spotify-player" title={'Spotify player for ' + r.title} src={'https://open.spotify.com/embed/track/' + encodeURIComponent(r.spotify.trackId)} width="300" height="152" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" />}
+          </> : (r.spotify?.status === 'not_found' || r.spotify?.status === 'not_found_on_spotify') ? <span className="spotify-missing">Not found on Spotify</span> : (r.spotify?.status === 'lookup_error') ? <span className="spotify-error">Spotify lookup unavailable</span> : <span>Spotify not checked</span>}
+        </div></article>
       })}
     </section>
-    <footer>Metadata-first research pilot · candidate credits and dates are not yet curated · Spotify matching not yet enabled</footer>
+    <footer>Metadata-first research archive · candidate credits and dates require review</footer>
   </main>
 }
