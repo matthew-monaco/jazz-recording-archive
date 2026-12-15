@@ -369,7 +369,7 @@ def main():
         dated_releases = sorted((x for x in releases if x.get("date")), key=lambda x: x.get("date") or "")
         if dated_releases:
             first_release_year = (dated_releases[0].get("date") or "")[:4]
-            if re.fullmatch(r"\\d{4}", first_release_year):
+            if re.fullmatch(r"\d{4}", first_release_year):
                 recording_date = {
                     "display": first_release_year, "start": first_release_year, "end": first_release_year,
                     "precision": "year", "status": "estimated", "confidence": "low",
