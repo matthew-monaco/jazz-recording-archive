@@ -9,7 +9,7 @@ export interface HistoricalDate {
 export interface Person {
   id: string; name: string; aliases: string[]
   birthDate?: string | null; deathDate?: string | null; disambiguation?: string | null
-  identifiers: { musicbrainz?: string; isrcs?: string[] }
+  identifiers: { musicbrainz?: string }
 }
 export interface RecordingCredit {
   personId: string; role: string; instruments: string[]
@@ -33,7 +33,7 @@ export interface Recording {
   earliestReleaseCandidates: { date: string; releaseGroupId?: string; releaseGroupTitle?: string; status: string; source?: string }[]
   credits: RecordingCredit[]; works: WorkReference[]
   genres: string[]; styles: string[]; releases: ReleaseReference[]
-  identifiers: { musicbrainz?: string }
+  identifiers: { musicbrainz?: string; isrcs?: string[] }
   sources: { source: string; sourceId: string; url?: string; note?: string }[]
   reviewStatus: 'unreviewed' | 'needs_review' | 'curated'
   spotify?: { status: 'not_checked' | 'matched' | 'ambiguous' | 'not_found' | 'not_found_on_spotify' | 'lookup_error'; trackId?: string; note?: string; source?: string; candidateTrackIds?: string[]; candidateMatches?: SpotifyCandidate[]; suggestedTrackId?: string; rankingMethod?: string; checkedAt?: string; market?: string; matcherVersion?: number; queryCount?: number; isrcs?: string[]; isrcNote?: string; matchConfidence?: 'high' | 'medium'; matchMethod?: string }
