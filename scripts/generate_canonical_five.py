@@ -5,15 +5,20 @@ Discovery is one batch query against the canonical dataset hoster, rather than
 one MusicBrainz search per recording. A small number of MBID-based lookups then
 retrieve source relationships for the selected recordings.
 """
+import csv
+import io
 import json
 import re
+import tarfile
+import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 import requests
+import zstandard
 
-CANONICAL_URL = "https://datasets.listenbrainz.org/mbc-lookup/json"
+CANONICAL_INDEX = "https://data.metabrainz.org/pub/musicbrainz/canonical_data/"
 SPOTIFY_URL = "https://labs.api.listenbrainz.org/spotify-id-from-mbid/json"
 MB = "https://musicbrainz.org/ws/2"
 UA = "JazzRecordingArchive/0.6 (canonical-dataset smoke test)"
@@ -71,66 +76,101 @@ def request_json(session, method, url, *, json_body=None, params=None, mb_rate_l
     raise RuntimeError(f"Request failed: {url}")
 
 
-def unpack_rows(payload):
-    if isinstance(payload, list):
-        return [x for x in payload if isinstance(x, dict)]
-    if isinstance(payload, dict):
-        for key in ("results", "data", "result", "mbc-lookup"):
-            value = payload.get(key)
-            if isinstance(value, list):
-                return [x for x in value if isinstance(x, dict)]
-        # Some dataset-hoster responses wrap the output in a single object.
-        if any(k in payload for k in ("recording_mbid", "recording_name", "recording")):
-            return [payload]
-    raise ValueError(f"Unexpected canonical lookup response: {type(payload).__name__}")
-
-
 def canonical_batch_lookup(session):
-    # The canonical dataset's Query.inputs() schema uses literal bracketed
-    # field names. Each input row is one object with both fields.
-    payload = [
-        {"[artist_credit_name]": artist, "[recording_name]": title}
-        for title, artist in TARGETS
-    ]
-    print(f"Submitting one canonical-index batch for {len(TARGETS)} recordings", flush=True)
-    response = request_json(session, "POST", CANONICAL_URL, json_body=payload)
-    rows = unpack_rows(response)
-    print(f"Canonical index returned {len(rows)} candidate rows", flush=True)
+    """Download and stream-scan the official canonical CSV dump.
+
+    The canonical dump is a 23M-row CSV inside a zstd tar archive. We never
+    load the archive or CSV into memory: only rows matching the five exact
+    artist/title pairs are retained.
+    """
+    print("Finding the latest official canonical dump", flush=True)
+    index_response = session.get(CANONICAL_INDEX, timeout=60)
+    index_response.raise_for_status()
+    folders = re.findall(r'href="(musicbrainz-canonical-dump-(\d{8}-\d{6})/)"', index_response.text)
+    if not folders:
+        raise RuntimeError("No dated canonical dump directory found at the official MetaBrainz index")
+    folder, stamp = max(folders, key=lambda item: item[1])
+    dump_url = CANONICAL_INDEX + folder + folder.rstrip("/") + ".tar.zst"
+    print(f"Downloading canonical snapshot {stamp}: {dump_url}", flush=True)
+
+    targets = {(norm(title), norm(artist)): (title, artist) for title, artist in TARGETS}
+    matches = {key: [] for key in targets}
+    with tempfile.NamedTemporaryFile(prefix="mb-canonical-", suffix=".tar.zst", delete=False) as tmp:
+        dump_path = Path(tmp.name)
+        try:
+            with session.get(dump_url, stream=True, timeout=(30, 180)) as response:
+                response.raise_for_status()
+                total = int(response.headers.get("Content-Length", "0") or 0)
+                downloaded = 0
+                for chunk in response.iter_content(chunk_size=1024 * 1024):
+                    if chunk:
+                        tmp.write(chunk)
+                        downloaded += len(chunk)
+                        if downloaded % (100 * 1024 * 1024) < 1024 * 1024:
+                            print(f"  downloaded {downloaded / (1024**3):.2f} GiB" + (f" / {total / (1024**3):.2f} GiB" if total else ""), flush=True)
+        except Exception:
+            dump_path.unlink(missing_ok=True)
+            raise
+
+    try:
+        print("Scanning canonical CSV stream for the five exact title/artist pairs", flush=True)
+        with dump_path.open("rb") as compressed:
+            reader = zstandard.ZstdDecompressor().stream_reader(compressed)
+            with tarfile.open(fileobj=reader, mode="r|") as archive:
+                found_csv = False
+                for member in archive:
+                    if not member.isfile() or not member.name.endswith("canonical_musicbrainz_data.csv"):
+                        continue
+                    found_csv = True
+                    source = archive.extractfile(member)
+                    if source is None:
+                        raise RuntimeError("Could not read canonical CSV member from dump")
+                    text_stream = io.TextIOWrapper(source, encoding="utf-8", newline="")
+                    rows_seen = 0
+                    for row in csv.DictReader(text_stream):
+                        rows_seen += 1
+                        key = (norm(row.get("recording_name")), norm(row.get("artist_credit_name")))
+                        if key in matches:
+                            matches[key].append(row)
+                        if rows_seen % 2_000_000 == 0:
+                            found = sum(bool(v) for v in matches.values())
+                            print(f"  scanned {rows_seen:,} canonical rows; matched {found}/{len(TARGETS)} targets", flush=True)
+                    print(f"Scanned {rows_seen:,} rows from {member.name}", flush=True)
+                    break
+                if not found_csv:
+                    raise RuntimeError("canonical_musicbrainz_data.csv was not present in the downloaded archive")
+    finally:
+        dump_path.unlink(missing_ok=True)
+
     selected = []
-    for title, artist in TARGETS:
-        matches = []
-        for row in rows:
-            row_title = row.get("recording_name") or row.get("recording") or row.get("title") or row.get("recording_arg")
-            row_artist = row.get("artist_credit_name") or row.get("artist_credit") or row.get("artist") or row.get("artist_credit_arg")
-            if norm(row_title) == norm(title) and norm(row_artist) == norm(artist):
-                mbid = row.get("recording_mbid") or row.get("recording_id")
-                if mbid:
-                    matches.append(row)
+    for key, (title, artist) in targets.items():
+        rows = matches[key]
         by_id = {}
-        for row in matches:
-            rid = row.get("recording_mbid") or row.get("recording_id")
-            score = row.get("score", 0)
+        for row in rows:
+            rid = row.get("recording_mbid")
+            if not rid:
+                continue
             try:
-                score = float(score)
+                score = float(row.get("score") or 0)
             except (TypeError, ValueError):
                 score = 0.0
             if rid not in by_id or score > by_id[rid][0]:
                 by_id[rid] = (score, row)
         if not by_id:
-            raise RuntimeError(f"Canonical index had no exact match for {title} / {artist}")
+            raise RuntimeError(f"Canonical dump had no exact match for {title} / {artist}")
         ranked = sorted(by_id.values(), key=lambda item: item[0], reverse=True)
-        chosen = ranked[0][1]
+        chosen = dict(ranked[0][1])
         chosen["_candidate_count"] = len(by_id)
         chosen["_lookup_score"] = ranked[0][0]
         chosen["_requested_title"] = title
         chosen["_requested_artist"] = artist
         if len(by_id) > 1:
-            print(f"  REVIEW: {title} / {artist} has {len(by_id)} distinct canonical recording IDs; highest score retained as an unreviewed candidate", flush=True)
+            print(f"  REVIEW: {title} / {artist} has {len(by_id)} distinct recording IDs; highest-scored retained as unreviewed candidate", flush=True)
         selected.append(chosen)
-    if len({x.get("recording_mbid") or x.get("recording_id") for x in selected}) != len(TARGETS):
-        raise RuntimeError("Canonical lookup did not resolve five distinct recording MBIDs")
+    if len({x.get("recording_mbid") for x in selected}) != len(TARGETS):
+        raise RuntimeError("Canonical dump did not resolve five distinct recording MBIDs")
+    print("Resolved all five target pairs from the downloaded dump.", flush=True)
     return selected
-
 
 def spotify_batch(session, recordings):
     payload = [{"recording_mbid": rec["id"]} for rec in recordings]
