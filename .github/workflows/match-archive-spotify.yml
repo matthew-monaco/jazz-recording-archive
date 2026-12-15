@@ -1,4 +1,4 @@
-name: Match the twenty archive recordings directly to Spotify
+name: Import saved Spotify matches for the twenty archive recordings
 
 on:
   workflow_dispatch:
@@ -14,7 +14,7 @@ concurrency:
 jobs:
   match-and-publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
@@ -27,23 +27,19 @@ jobs:
       - name: Install dependencies
         run: python -m pip install requests
 
-      - name: Match the existing twenty recordings
-        env:
-          SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
-          SPOTIFY_CLIENT_SECRET: ${{ secrets.SPOTIFY_CLIENT_SECRET }}
-          SPOTIFY_MARKET: US
+      - name: Import existing Spotify matches by exact MusicBrainz ID
         run: |
           python -m py_compile scripts/match_archive_spotify.py
           python scripts/match_archive_spotify.py
 
-      - name: Commit and deploy Spotify results
+      - name: Commit and deploy imported Spotify results
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add src/data/archive.json
-          git commit -m "Match twenty archive recordings directly against Spotify"
+          git commit -m "Import saved Spotify matches from jazz-search"
           git fetch origin main
           git rebase origin/main
           git push origin HEAD:main
