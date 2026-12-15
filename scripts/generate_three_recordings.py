@@ -55,59 +55,46 @@ def get(session,url,params=None):
             print(f"  MusicBrainz request error: {exc}; retrying in {delay:.1f}s (attempt {attempt + 1}/6)", flush=True)
             time.sleep(delay)
     raise RuntimeError(f"MusicBrainz request failed after retries: {url}")
-def spotify_token(session):
-    cid=os.environ.get("SPOTIFY_CLIENT_ID"); secret=os.environ.get("SPOTIFY_CLIENT_SECRET")
-    if not cid or not secret: raise RuntimeError("Missing Spotify Actions secrets.")
-    r=session.post("https://accounts.spotify.com/api/token",data={"grant_type":"client_credentials"},auth=(cid,secret),timeout=20)
-    r.raise_for_status(); return r.json()["access_token"]
-def spotify_match(session,token,title,artist,duration):
-    """Strict Spotify match; API trouble is recorded, never treated as no match."""
-    q=f'track:"{title}" artist:"{artist}"'
-    url="https://api.spotify.com/v1/search"
-    params={"q":q,"type":"track","limit":20,"market":"US"}
-    headers={"Authorization":f"Bearer {token}"}
+def spotify_ids_from_metabrainz(session, recordings):
+    """Resolve Spotify IDs for a batch of MusicBrainz recording MBIDs."""
+    url="https://labs.api.listenbrainz.org/spotify-id-from-mbid/json"
+    payload=[{"recording_mbid": rec["id"]} for rec in recordings]
     try:
-        r=session.get(url,params=params,headers=headers,timeout=25)
-        if r.status_code==429:
-            raw=r.headers.get("Retry-After")
-            try: delay=float(raw) if raw is not None else 5.0
-            except (TypeError,ValueError): delay=5.0
-            # Only wait/retry when Spotify's requested pause is short enough for this
-            # tiny workflow. Never ignore Retry-After or turn rate limits into no-match.
-            if 0 < delay <= 15:
-                print(f"  Spotify rate limited; retrying once after {delay:g}s",flush=True)
-                time.sleep(delay)
-                r=session.get(url,params=params,headers=headers,timeout=25)
+        response=session.post(url,json=payload,headers={"Content-Type":"application/json"},timeout=60)
+        response.raise_for_status()
+        rows=response.json()
+        if not isinstance(rows,list):
+            raise ValueError(f"Unexpected MetaBrainz response shape: {type(rows).__name__}")
+        by_mbid={str(row.get("recording_mbid")): row for row in rows if isinstance(row,dict) and row.get("recording_mbid")}
+        results={}
+        for rec in recordings:
+            mbid=rec["id"]
+            row=by_mbid.get(mbid)
+            if row is None:
+                results[mbid]={"status":"lookup_error","trackId":None,"note":"MetaBrainz response did not include this recording MBID."}
+                continue
+            ids=list(dict.fromkeys(row.get("spotify_track_ids") or []))
+            ids=[x for x in ids if isinstance(x,str) and re.fullmatch(r"[A-Za-z0-9]{22}",x)]
+            if len(ids)==1:
+                results[mbid]={"status":"matched","trackId":ids[0],"source":"MetaBrainz spotify-id-from-mbid"}
+            elif len(ids)>1:
+                results[mbid]={"status":"ambiguous","trackId":None,"candidateTrackIds":ids,"note":f"MetaBrainz returned {len(ids)} Spotify IDs; none selected automatically."}
             else:
-                return {"status":"lookup_error","trackId":None,"note":f"Spotify rate limited (HTTP 429); Retry-After={raw or 'not supplied'}. No match conclusion made."}
-        if r.status_code==429:
-            return {"status":"lookup_error","trackId":None,"note":"Spotify remained rate limited (HTTP 429) after one retry. No match conclusion made."}
-        r.raise_for_status()
-        items=r.json().get("tracks",{}).get("items",[])
-    except requests.RequestException as exc:
+                results[mbid]={"status":"not_found","trackId":None,"note":"MetaBrainz returned no Spotify track ID for this MusicBrainz recording MBID."}
+        return results
+    except (requests.RequestException, ValueError) as exc:
         status=getattr(getattr(exc,"response",None),"status_code",None)
-        return {"status":"lookup_error","trackId":None,"note":f"Spotify API request failed{f' (HTTP {status})' if status else ''}: {str(exc)[:240]}"}
-    found=[]
-    for item in items:
-        if norm(item.get("name"))!=norm(title): continue
-        names={norm(x.get("name")) for x in item.get("artists",[])}
-        if norm(artist) not in names: continue
-        diff=abs(duration-item.get("duration_ms")) if duration and item.get("duration_ms") else None
-        if diff is not None and diff>10000: continue
-        found.append((diff,item.get("id")))
-    found.sort(key=lambda x:(x[0] is None,x[0] or 0))
-    if len(found)==1 or (len(found)>1 and found[0][0] is not None and found[1][0]-found[0][0]>1000):
-        return {"status":"matched","trackId":found[0][1]}
-    return {"status":"not_found","trackId":None,"note":"No unique exact title/artist match (duration tolerance 10 seconds when available)."}
+        note=f"MetaBrainz Spotify-ID lookup failed{f' (HTTP {status})' if status else ''}: {str(exc)[:240]}"
+        return {rec["id"]:{"status":"lookup_error","trackId":None,"note":note} for rec in recordings}
 
 def main():
     s=requests.Session(); s.headers.update({"User-Agent":UA,"Accept":"application/json"})
-    token=spotify_token(s)
     existing_path=Path("src/data/archive.json")
     archive=json.loads(existing_path.read_text(encoding="utf-8"))
     people={p["id"]:p for p in archive.get("people",[])}
     records={r["id"]:r for r in archive.get("recordings",[])}
     new_ids=[]
+    pending_spotify=[]
     for title,artist_name in TARGETS:
         print(f"Finding {title} — {artist_name}",flush=True)
         search=get(s,f"{MB}/recording/",{"query":f'recording:"{title}" AND artist:"{artist_name}"',"fmt":"json","limit":15,"inc":"artist-credits"})
@@ -169,12 +156,18 @@ def main():
             rg=rel.get("release-group") or {}
             releases.append({"releaseId":rel.get("id"),"title":rel.get("title") or "Untitled release","date":rel.get("date"),"datePrecision":"day" if len(rel.get("date") or "")==10 else "year" if len(rel.get("date") or "")==4 else "unknown","releaseGroupId":rg.get("id"),"releaseGroupFirstReleaseDate":rg.get("first-release-date"),"country":rel.get("country"),"status":rel.get("status")})
         duration=detail.get("length")
-        sp=spotify_match(s,token,title,artist_name,duration)
+        sp={"status":"lookup_pending","trackId":None}
         def unknown(note): return {"display":None,"start":None,"end":None,"precision":"unknown","status":"unknown","confidence":"unknown","sourceIds":[],"note":note}
         rec={"id":mbid,"title":detail.get("title") or title,"disambiguation":detail.get("disambiguation"),"durationMs":duration,"recordingDate":unknown("No verified recording/session date established in this three-recording test."),"recordingDateCandidates":[],"earliestReleaseDate":unknown("Earliest historical issue not established; MusicBrainz release entries are retained as evidence, not proof."),"earliestReleaseCandidates":[{"date":x["releaseGroupFirstReleaseDate"],"releaseGroupId":x.get("releaseGroupId"),"releaseGroupTitle":x["title"],"status":"candidate","source":"MusicBrainz release-group first-release-date"} for x in releases if x.get("releaseGroupFirstReleaseDate")],"credits":credits,"works":works,"genres":[],"styles":[],"releases":releases,"identifiers":{"musicbrainz":mbid},"sources":sources,"reviewStatus":"unreviewed","spotify":{"status":sp["status"],"trackId":sp.get("trackId"),"note":sp.get("note")}}
-        records[mbid]=rec; new_ids.append(mbid)
-        print(f"  Spotify: {sp['status']}; {len(credits)} credit rows; {len(releases)} release entries",flush=True)
+        records[mbid]=rec; new_ids.append(mbid); pending_spotify.append(rec)
+        print(f"  Metadata gathered; {len(credits)} credit rows; {len(releases)} release entries",flush=True)
     if len(new_ids)!=3: raise RuntimeError(f"Expected exactly three generated recordings; got {len(new_ids)}")
+    print("Looking up Spotify IDs for all three MBIDs in one MetaBrainz batch request",flush=True)
+    spotify_results=spotify_ids_from_metabrainz(s,pending_spotify)
+    for rec in pending_spotify:
+        sp=spotify_results[rec["id"]]
+        rec["spotify"]={"status":sp["status"],"trackId":sp.get("trackId"),"note":sp.get("note"),"source":sp.get("source"),"candidateTrackIds":sp.get("candidateTrackIds",[])}
+        print(f"  {rec['title']}: Spotify {sp['status']}",flush=True)
     archive.update({"schemaVersion":2,"generatedAt":now(),"sourceDataset":"combined-archive-plus-three-recording-test"})
     archive["people"]=list(people.values()); archive["recordings"]=list(records.values())
     existing_path.write_text(json.dumps(archive,ensure_ascii=False,indent=2),encoding="utf-8")
