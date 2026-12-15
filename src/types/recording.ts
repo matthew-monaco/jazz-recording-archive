@@ -9,7 +9,7 @@ export interface HistoricalDate {
 export interface Person {
   id: string; name: string; aliases: string[]
   birthDate?: string | null; deathDate?: string | null; disambiguation?: string | null
-  identifiers: { musicbrainz?: string }
+  identifiers: { musicbrainz?: string; isrcs?: string[] }
 }
 export interface RecordingCredit {
   personId: string; role: string; instruments: string[]
@@ -24,7 +24,7 @@ export interface WorkReference {
   id: string; title: string; composerIds?: string[]; lyricistIds?: string[]
   compositionDate?: HistoricalDate; firstReleaseDate?: string | null
 }
-export interface SpotifyCandidate { trackId: string; confidenceRank: number; rankingSource?: string }
+export interface SpotifyCandidate { trackId: string; confidenceRank: number; rankingSource?: string; score?: number; method?: string; evidence?: string[] }
 export interface Recording {
   id: string; title: string; disambiguation?: string; titleReviewFlags?: string[]
   durationMs?: number; recordingDate: HistoricalDate
@@ -36,6 +36,6 @@ export interface Recording {
   identifiers: { musicbrainz?: string }
   sources: { source: string; sourceId: string; url?: string; note?: string }[]
   reviewStatus: 'unreviewed' | 'needs_review' | 'curated'
-  spotify?: { status: 'not_checked' | 'matched' | 'ambiguous' | 'not_found' | 'not_found_on_spotify' | 'lookup_error'; trackId?: string; note?: string; source?: string; candidateTrackIds?: string[]; candidateMatches?: SpotifyCandidate[]; suggestedTrackId?: string; rankingMethod?: string }
+  spotify?: { status: 'not_checked' | 'matched' | 'ambiguous' | 'not_found' | 'not_found_on_spotify' | 'lookup_error'; trackId?: string; note?: string; source?: string; candidateTrackIds?: string[]; candidateMatches?: SpotifyCandidate[]; suggestedTrackId?: string; rankingMethod?: string; checkedAt?: string; market?: string; matcherVersion?: number; queryCount?: number; isrcs?: string[]; isrcNote?: string; matchConfidence?: 'high' | 'medium'; matchMethod?: string }
 }
 export interface ArchiveData { schemaVersion: number; generatedAt: string; sourceDataset?: string; recordings: Recording[]; people: Person[] }
