@@ -1,0 +1,74 @@
+name: Build 20 recordings using jazz-search-style metadata collection
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/build-jazz-search-style.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: jazz-search-style-pilot
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out isolated feature branch
+        uses: actions/checkout@v5
+        with:
+          ref: jazz-search-style-builder
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip requests
+
+      - name: Compile builder
+        run: python -m py_compile scripts/build_jazz_search_style.py
+
+      - name: Collect and enrich the 20 pilot recordings
+        run: python scripts/build_jazz_search_style.py
+
+      - name: Validate generated archive
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          archive = json.loads(Path("src/data/archive.json").read_text(encoding="utf-8"))
+          report = json.loads(Path("jazz-search-style-build-report.json").read_text(encoding="utf-8"))
+          assert len(archive.get("recordings", [])) == 20, "Expected exactly 20 recordings"
+          assert archive.get("people"), "Expected linked people with life-date enrichment"
+          assert all(r.get("identifiers", {}).get("musicbrainz") for r in archive["recordings"])
+          assert all("credits" in r and "works" in r and "releases" in r for r in archive["recordings"])
+          assert report.get("recordingCount") == 20
+          print("Validated 20 recordings and", len(archive["people"]), "people")
+          print("Total release appearances:", sum(len(r["releases"]) for r in archive["recordings"]))
+          print("Total credits:", sum(len(r["credits"]) for r in archive["recordings"]))
+          PY
+
+      - name: Commit generated pilot data to feature branch only
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/data/archive.json jazz-search-style-build-report.json
+          git commit -m "Build 20-track pilot with jazz-search-style metadata"
+          git push origin HEAD:jazz-search-style-builder
+
+      - name: Upload build report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: jazz-search-style-build-report
+          path: jazz-search-style-build-report.json
+          if-no-files-found: warn
+          retention-days: 30
