@@ -10,6 +10,7 @@ import csv
 import io
 import json
 import re
+import sqlite3
 import tarfile
 import tempfile
 import time
@@ -126,56 +127,111 @@ def download_canonical_dump(session, output_path):
     print(f"Saved canonical snapshot to {output_path} ({output_path.stat().st_size:,} bytes)", flush=True)
 
 
-def canonical_batch_lookup(session, archive_path):
-    """Stream-scan a previously downloaded canonical snapshot."""
-    targets = {(norm(title), norm_artist(artist)): (title, artist) for title, artist in TARGETS}
-    matches = {key: [] for key in targets}
-    target_keys_by_title = {}
-    for key in targets:
-        target_keys_by_title.setdefault(key[0], []).append(key)
-    archive_path = Path(archive_path)
+def build_canonical_index(archive_path, index_path):
+    """Build a compact, reusable SQLite lookup index from the canonical dump."""
+    archive_path, index_path = Path(archive_path), Path(index_path)
     if not archive_path.is_file():
         raise FileNotFoundError(f"Canonical snapshot artifact not found: {archive_path}")
-    print(f"Scanning saved canonical snapshot {archive_path}", flush=True)
-    with archive_path.open("rb") as compressed:
-        reader = zstandard.ZstdDecompressor().stream_reader(compressed)
-        with tarfile.open(fileobj=reader, mode="r|") as archive:
-            found_csv = False
-            for member in archive:
-                if not member.isfile() or not member.name.endswith("canonical_musicbrainz_data.csv"):
-                    continue
-                found_csv = True
-                source = archive.extractfile(member)
-                if source is None:
-                    raise RuntimeError("Could not read canonical CSV member from dump")
-                class NonSeekableReader(io.RawIOBase):
-                    def readable(self):
-                        return True
-                    def readinto(self, buffer):
-                        chunk = source.read(len(buffer))
-                        if not chunk:
-                            return 0
-                        buffer[:len(chunk)] = chunk
-                        return len(chunk)
-                buffered_source = io.BufferedReader(NonSeekableReader())
-                text_stream = io.TextIOWrapper(buffered_source, encoding="utf-8", newline="")
-                rows_seen = 0
-                for row in csv.DictReader(text_stream):
-                    rows_seen += 1
-                    title_key = norm(row.get("recording_name"))
-                    artist_key = norm_artist(row.get("artist_credit_name"))
-                    for target_key in target_keys_by_title.get(title_key, []):
-                        # Exact artist-credit match, or the requested artist as
-                        # a component of a fuller orchestra/group credit.
-                        if artist_key == target_key[1] or target_key[1] in artist_key:
-                            matches[target_key].append(row)
-                    if rows_seen % 2000000 == 0:
-                        found = sum(bool(v) for v in matches.values())
-                        print(f"  scanned {rows_seen:,} canonical rows; matched {found}/{len(TARGETS)} targets", flush=True)
-                print(f"Scanned {rows_seen:,} rows from {member.name}", flush=True)
-                break
-            if not found_csv:
-                raise RuntimeError("canonical_musicbrainz_data.csv was not present in the downloaded archive")
+    if index_path.exists():
+        index_path.unlink()
+    index_path.parent.mkdir(parents=True, exist_ok=True)
+    print(f"Building reusable canonical lookup index at {index_path}", flush=True)
+    connection = sqlite3.connect(index_path)
+    try:
+        connection.execute("PRAGMA journal_mode=OFF")
+        connection.execute("PRAGMA synchronous=OFF")
+        connection.execute("PRAGMA temp_store=MEMORY")
+        connection.execute("PRAGMA cache_size=-200000")
+        connection.execute("""
+            CREATE TABLE canonical_recordings (
+                title_norm TEXT NOT NULL,
+                artist_norm TEXT NOT NULL,
+                recording_mbid TEXT NOT NULL,
+                recording_name TEXT,
+                score REAL NOT NULL
+            )
+        """)
+        batch = []
+        with archive_path.open("rb") as compressed:
+            reader = zstandard.ZstdDecompressor().stream_reader(compressed)
+            with tarfile.open(fileobj=reader, mode="r|") as archive:
+                found_csv = False
+                for member in archive:
+                    if not member.isfile() or not member.name.endswith("canonical_musicbrainz_data.csv"):
+                        continue
+                    found_csv = True
+                    source = archive.extractfile(member)
+                    if source is None:
+                        raise RuntimeError("Could not read canonical CSV member from dump")
+                    class NonSeekableReader(io.RawIOBase):
+                        def readable(self):
+                            return True
+                        def readinto(self, buffer):
+                            chunk = source.read(len(buffer))
+                            if not chunk:
+                                return 0
+                            buffer[:len(chunk)] = chunk
+                            return len(chunk)
+                    text_stream = io.TextIOWrapper(io.BufferedReader(NonSeekableReader()), encoding="utf-8", newline="")
+                    rows_seen = 0
+                    for row in csv.DictReader(text_stream):
+                        rid = row.get("recording_mbid")
+                        title = row.get("recording_name")
+                        artist = row.get("artist_credit_name")
+                        if not rid or not title or not artist:
+                            continue
+                        try:
+                            score = float(row.get("score") or 0)
+                        except (TypeError, ValueError):
+                            score = 0.0
+                        batch.append((norm(title), norm_artist(artist), rid, title, score))
+                        if len(batch) >= 10000:
+                            connection.executemany("INSERT INTO canonical_recordings VALUES (?, ?, ?, ?, ?)", batch)
+                            connection.commit()
+                            batch.clear()
+                        rows_seen += 1
+                        if rows_seen % 2000000 == 0:
+                            print(f"  indexed {rows_seen:,} canonical rows", flush=True)
+                    if batch:
+                        connection.executemany("INSERT INTO canonical_recordings VALUES (?, ?, ?, ?, ?)", batch)
+                        connection.commit()
+                        batch.clear()
+                    print(f"Indexed {rows_seen:,} rows from {member.name}", flush=True)
+                    break
+                if not found_csv:
+                    raise RuntimeError("canonical_musicbrainz_data.csv was not present in the downloaded archive")
+        print("Creating title/artist lookup index", flush=True)
+        connection.execute("CREATE INDEX idx_canonical_title_artist ON canonical_recordings(title_norm, artist_norm)")
+        connection.commit()
+        count = connection.execute("SELECT COUNT(*) FROM canonical_recordings").fetchone()[0]
+        print(f"Reusable index ready: {count:,} rows; {index_path.stat().st_size:,} bytes", flush=True)
+    finally:
+        connection.close()
+
+
+def canonical_batch_lookup(index_path):
+    """Resolve target pairs from the reusable SQLite index."""
+    targets = {(norm(title), norm_artist(artist)): (title, artist) for title, artist in TARGETS}
+    matches = {key: [] for key in targets}
+    index_path = Path(index_path)
+    if not index_path.is_file():
+        raise FileNotFoundError(f"Canonical lookup index not found: {index_path}")
+    connection = sqlite3.connect(f"file:{index_path.resolve()}?mode=ro", uri=True)
+    try:
+        for key, (title, artist) in targets.items():
+            rows = connection.execute("""
+                SELECT recording_mbid, recording_name, score
+                FROM canonical_recordings
+                WHERE title_norm = ? AND (artist_norm = ? OR instr(artist_norm, ?) > 0)
+            """, (key[0], key[1], key[1])).fetchall()
+            for rid, recording_name, score in rows:
+                matches[key].append({
+                    "recording_mbid": rid,
+                    "recording_name": recording_name,
+                    "score": score,
+                })
+    finally:
+        connection.close()
 
     selected = []
     for key, (title, artist) in targets.items():
@@ -191,7 +247,7 @@ def canonical_batch_lookup(session, archive_path):
             if rid not in by_id or score > by_id[rid][0]:
                 by_id[rid] = (score, row)
         if not by_id:
-            raise RuntimeError(f"Canonical dump had no exact match for {title} / {artist}")
+            raise RuntimeError(f"Canonical index had no exact match for {title} / {artist}")
         ranked = sorted(by_id.values(), key=lambda item: item[0], reverse=True)
         chosen = dict(ranked[0][1])
         chosen["_candidate_count"] = len(by_id)
@@ -202,8 +258,8 @@ def canonical_batch_lookup(session, archive_path):
             print(f"REVIEW: {title} / {artist} has {len(by_id)} distinct recording IDs; highest-scored retained as unreviewed candidate", flush=True)
         selected.append(chosen)
     if len({x.get("recording_mbid") for x in selected}) != len(TARGETS):
-        raise RuntimeError(f"Canonical dump did not resolve {len(TARGETS)} distinct recording MBIDs")
-    print(f"Resolved all {len(TARGETS)} target pairs from the downloaded dump.", flush=True)
+        raise RuntimeError(f"Canonical index did not resolve {len(TARGETS)} distinct recording MBIDs")
+    print(f"Resolved all {len(TARGETS)} target pairs from reusable canonical index.", flush=True)
     return selected
 
 def spotify_batch(session, recordings):
@@ -285,11 +341,16 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--download-only', action='store_true')
     parser.add_argument('--snapshot', default='canonical-snapshot.tar.zst')
+    parser.add_argument('--index', default='canonical-index.sqlite')
+    parser.add_argument('--build-index-only', action='store_true')
     args = parser.parse_args()
     session = requests.Session()
     session.headers.update({"User-Agent": UA, "Accept": "application/json"})
     if args.download_only:
         download_canonical_dump(session, args.snapshot)
+        return
+    if args.build_index_only:
+        build_canonical_index(args.snapshot, args.index)
         return
 
     archive_path = Path("src/data/archive.json")
@@ -299,7 +360,7 @@ def main():
     people = {}
     recordings = {}
 
-    canonical_rows = canonical_batch_lookup(session, args.snapshot)
+    canonical_rows = canonical_batch_lookup(args.index)
     generated = []
     for row in canonical_rows:
         mbid = row.get("recording_mbid") or row.get("recording_id")
