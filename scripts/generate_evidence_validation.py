@@ -9,6 +9,7 @@ verified recording fact by this script.
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
 import os
 import re
@@ -176,6 +177,49 @@ def spotify_track_candidate(session, token, recording):
         "spotifyCheckedAt": now(),
     }
 
+
+def spotify_fuzzy_candidates(session, token, recording):
+    """Rank loose Spotify candidates; never confirm them automatically."""
+    title = recording.get("title") or ""
+    credits = [c.get("name") for c in recording.get("artistCredits", []) if c.get("name")]
+    if not title or not credits:
+        return {"status": "not_searchable", "candidates": []}
+    base = re.sub(r"\\s*[[(].*?[)\\]]\\s*", " ", title)
+    base = re.sub(r"\\b(remaster(?:ed)?|mono|stereo|live|take\\s*\\d+|alternate take|edit|version)\\b", " ", base, flags=re.I)
+    base = re.sub(r"\\s+", " ", base).strip() or title
+    artist = credits[0]
+    query = f'track:"{base}" artist:"{artist}"'
+    response = None
+    for attempt in range(3):
+        response = session.get("https://api.spotify.com/v1/search", params={"q": query, "type": "track", "limit": 20, "market": "US"}, headers={"Authorization": f"Bearer {token}"}, timeout=20)
+        if response.status_code == 429:
+            delay = min(max(float(response.headers.get("Retry-After", "2")), 1), 30)
+            if attempt == 2: response.raise_for_status()
+            time.sleep(delay)
+            continue
+        if response.status_code in (500, 502, 503, 504) and attempt < 2:
+            time.sleep(2 ** attempt)
+            continue
+        response.raise_for_status()
+        break
+    def sim(a, b):
+        a, b = norm(a), norm(b)
+        if not a or not b: return 0.0
+        seq = difflib.SequenceMatcher(None, a, b).ratio()
+        aa, bb = set(a.split()), set(b.split())
+        tok = len(aa & bb) / len(aa | bb) if aa and bb else 0.0
+        return max(seq, tok)
+    ranked = []
+    for item in response.json().get("tracks", {}).get("items", []):
+        ts = sim(base, item.get("name", ""))
+        names = [x.get("name", "") for x in item.get("artists", [])]
+        ars = max((sim(artist, x) for x in names), default=0.0)
+        if ts < 0.72 or ars < 0.65: continue
+        mbd, spd = recording.get("lengthMs"), item.get("duration_ms")
+        diff = abs(mbd - spd) if mbd and spd else None
+        ranked.append({"spotifyTrackId": item.get("id"), "titleSimilarity": round(ts, 4), "artistSimilarity": round(ars, 4), "combinedSimilarity": round(0.65 * ts + 0.35 * ars, 4), "durationDifferenceMs": diff, "durationWithin10Seconds": diff is None or diff <= 10000, "reviewStatus": "candidate_requires_human_review"})
+    ranked.sort(key=lambda x: (x["combinedSimilarity"], x["durationWithin10Seconds"], -(x["durationDifferenceMs"] or 0)), reverse=True)
+    return {"status": "candidates_found" if ranked else "no_fuzzy_candidate", "method": "loose title query plus normalized title/artist similarity", "query": query, "candidates": ranked[:5], "warning": "Candidates may be covers, reissues or alternate takes; human review required."}
 
 def resolve_artist(session, name):
     data = get_json(session, f"{MB_API}/artist/", {
@@ -413,8 +457,9 @@ def main():
     print(f"Searching Spotify for {len(records)} recordings", flush=True)
     for index, record in enumerate(records.values(), start=1):
         record.update(spotify_track_candidate(session, spotify_token, record))
+        record["spotifyFuzzyExperiment"] = spotify_fuzzy_candidates(session, spotify_token, record)
         if index % 10 == 0 or index == len(records):
-            print(f"  Spotify lookup {index}/{len(records)}", flush=True)
+            print(f"  Spotify strict + fuzzy lookup {index}/{len(records)}", flush=True)
 
     # LOC search can be slow or rate-limited. Probe only eight evenly spread
     # recordings, with a 20-second timeout and one retry, so this validation
@@ -485,6 +530,8 @@ def main():
             "earliestHistoricalReleaseVerifiedCount": 0,
             "spotifyTrackIdsFound": sum(r.get("spotifyStatus") == "found" for r in records.values()),
             "spotifyNotFound": sum(r.get("spotifyStatus") == "not_found_on_spotify" for r in records.values()),
+            "spotifyFuzzyRecordsWithCandidates": sum(r.get("spotifyFuzzyExperiment", {}).get("status") == "candidates_found" for r in records.values()),
+            "spotifyFuzzyCandidateCount": sum(len(r.get("spotifyFuzzyExperiment", {}).get("candidates", [])) for r in records.values()),
             "automaticExternalFactPromotions": 0,
         },
         "records": list(records.values()),
@@ -495,7 +542,8 @@ def main():
             "MusicBrainz first-release-date is not a recording date or independent proof of earliest historical issue.",
             "Wikidata and Library of Congress results are candidates, not verified facts.",
             "DAHR and Discogs are not ingested until access, licensing and matching procedures are validated.",
-            "Spotify matches use strict title/artist matching and a 10-second duration tolerance when duration is available; ambiguous matches are marked not found rather than guessed.",
+            "Strict Spotify matches use exact title/artist matching and a 10-second duration tolerance when available; ambiguous matches are marked not found.",
+            "A separate fuzzy experiment stores up to five ranked candidate track IDs and similarity scores; candidates are never promoted to confirmed matches and require human review.",
             "Only Spotify track IDs and minimal match outcomes are retained from Spotify responses; Spotify catalogue metadata is not copied into the dataset.",
             "No external candidate is automatically merged into canonical recording fields.",
         ],
