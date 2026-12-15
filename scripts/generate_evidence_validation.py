@@ -446,15 +446,21 @@ def main():
                             "candidate": candidate,
                         })
 
-    # Spotify track IDs are resolved during generation using the public
-    # catalogue and strict title/artist/duration matching. API failures stop
-    # the run; they are never mislabeled as "not found".
+    # Spotify strict and fuzzy matching share one search response per recording.
+    # Rate-limit/API failures are recorded as lookup errors, never mislabeled
+    # as "not found"; a persistent 429 pauses further Spotify calls.
     print("Authenticating Spotify catalogue search", flush=True)
     spotify_token = spotify_access_token(session)
     print(f"Searching Spotify for {len(records)} recordings", flush=True)
+    spotify_rate_limited = False
     for index, record in enumerate(records.values(), start=1):
-        spotify_items, spotify_query, spotify_error = spotify_search_items(session, spotify_token, record)
+        if spotify_rate_limited:
+            spotify_items, spotify_query, spotify_error = None, None, "skipped_after_prior_rate_limit"
+        else:
+            spotify_items, spotify_query, spotify_error = spotify_search_items(session, spotify_token, record)
         if spotify_error:
+            if spotify_error == "rate_limited_after_retries":
+                spotify_rate_limited = True
             record.update({
                 "spotifyTrackId": None,
                 "spotifyStatus": "lookup_error",
