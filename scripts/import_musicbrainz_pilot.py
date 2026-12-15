@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Build a small, provenance-preserving MusicBrainz recording pilot.
+"""Build an artist-first MusicBrainz recording dataset using paginated browse requests.
 
-This is a discovery/research export, not a fully curated discography.
-Dates found only in disambiguation text remain unverified candidates.
+This is a discovery/research export, not a curated discography. It deliberately
+avoids one-detail-request-per-recording and defers person/work biography lookups.
 """
 import json
 import re
@@ -13,32 +13,29 @@ from pathlib import Path
 import requests
 
 API = "https://musicbrainz.org/ws/2"
-USER_AGENT = "JazzRecordingArchive/0.2 (non-commercial research; GitHub Actions)"
+USER_AGENT = "JazzRecordingArchive/0.3 (non-commercial research; GitHub Actions)"
 ARTISTS = [
     "Jelly Roll Morton", "Louis Armstrong", "Duke Ellington",
     "Billie Holiday", "Charlie Parker", "Thelonious Monk",
     "Miles Davis", "John Coltrane", "Charles Mingus",
     "Ornette Coleman", "Weather Report", "Esperanza Spalding",
 ]
-PER_ARTIST = 5
+PAGE_SIZE = 100
 MIN_REQUEST_INTERVAL = 1.1
 MAX_ATTEMPTS = 5
 RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 DATE_RE = re.compile(r"(?<!\d)(18\d{2}|19\d{2}|20\d{2})(?:[-/](0?[1-9]|1[0-2])(?:[-/](0?[1-9]|[12]\d|3[01]))?)?(?!\d)")
 last_request_at = 0.0
-artist_cache = {}
-work_cache = {}
 
 
 def request_json(session, url, params=None):
-    """Rate-limit requests and retry transient API/server failures."""
     global last_request_at
     for attempt in range(MAX_ATTEMPTS):
         wait = MIN_REQUEST_INTERVAL - (time.monotonic() - last_request_at)
         if wait > 0:
             time.sleep(wait)
         try:
-            response = session.get(url, params=params, timeout=45)
+            response = session.get(url, params=params, timeout=90)
             last_request_at = time.monotonic()
             if response.status_code in RETRYABLE_STATUS:
                 if attempt == MAX_ATTEMPTS - 1:
@@ -60,370 +57,353 @@ def request_json(session, url, params=None):
     raise RuntimeError("Request retry loop ended unexpectedly")
 
 
-def get_recordings(session, artist):
-    return request_json(
-        session, f"{API}/recording/",
-        {"query": f'artist:"{artist}" AND tag:jazz', "fmt": "json", "limit": PER_ARTIST},
-    ).get("recordings", [])
-
-
-def get_recording_detail(session, mbid):
-    return request_json(
-        session, f"{API}/recording/{mbid}",
-        {"fmt": "json", "inc": "artists+artist-credits+releases+release-groups+work-rels+artist-rels"},
-    )
-
-
-def get_artist_detail(session, mbid):
-    if mbid not in artist_cache:
-        try:
-            artist_cache[mbid] = request_json(
-                session, f"{API}/artist/{mbid}",
-                {"fmt": "json", "inc": "aliases"},
-            )
-        except requests.RequestException as exc:
-            artist_cache[mbid] = {"_lookupError": str(exc)}
-    return artist_cache[mbid]
-
-
-def get_work_detail(session, mbid):
-    if mbid not in work_cache:
-        try:
-            work_cache[mbid] = request_json(
-                session, f"{API}/work/{mbid}",
-                {"fmt": "json", "inc": "artist-rels"},
-            )
-        except requests.RequestException as exc:
-            work_cache[mbid] = {"_lookupError": str(exc)}
-    return work_cache[mbid]
-
-
-def person_biography(session, mbid):
-    """Return source-supplied identity and life dates for any linked artist."""
-    if not mbid:
-        return {}
-    detail = get_artist_detail(session, mbid)
-    life = detail.get("life-span") or {}
-    return {
-        "musicbrainzArtistId": mbid,
-        "birthDate": life.get("begin"),
-        "deathDate": life.get("end"),
-        "lifeSpanEnded": life.get("ended"),
-        "biographyDateStatus": "source_supplied" if life.get("begin") or life.get("end") else "unknown",
-        "personDisambiguation": detail.get("disambiguation"),
-        "personAliases": [
-            alias.get("name") for alias in detail.get("aliases", [])
-            if alias.get("name")
-        ],
-        "artistLookupError": detail.get("_lookupError"),
+def resolve_artist(session, name):
+    data = request_json(session, f"{API}/artist/", {
+        "query": f'artist:"{name}"', "fmt": "json", "limit": 10,
+    })
+    candidates = data.get("artists", [])
+    exact = [a for a in candidates if (a.get("name") or "").casefold() == name.casefold()]
+    if len(exact) != 1:
+        return None, {
+            "artistQuery": name, "status": "needs_identity_review",
+            "candidateCount": len(candidates),
+            "exactNameMatches": [{
+                "id": a.get("id"), "name": a.get("name"),
+                "disambiguation": a.get("disambiguation"),
+                "type": a.get("type"), "score": a.get("score"),
+            } for a in exact],
+            "topCandidates": [{
+                "id": a.get("id"), "name": a.get("name"),
+                "disambiguation": a.get("disambiguation"),
+                "type": a.get("type"), "score": a.get("score"),
+            } for a in candidates[:5]],
+        }
+    artist = exact[0]
+    return artist, {
+        "artistQuery": name, "artistId": artist.get("id"),
+        "resolvedName": artist.get("name"),
+        "disambiguation": artist.get("disambiguation"),
+        "type": artist.get("type"), "status": "resolved",
     }
 
 
-def grouped_personnel_candidates(rows):
-    """Group same-person credits while preserving raw relationship evidence."""
-    grouped = {}
-    for row in rows:
-        mbid = row.get("musicbrainzArtistId")
-        key = mbid or (row.get("personName") or "").casefold()
-        if not key:
-            continue
-        if key not in grouped:
-            grouped[key] = {
-                "musicbrainzArtistId": mbid,
-                "personName": row.get("personName"),
-                "birthDate": row.get("birthDate"),
-                "deathDate": row.get("deathDate"),
-                "biographyDateStatus": row.get("biographyDateStatus", "unknown"),
-                "personDisambiguation": row.get("personDisambiguation"),
-                "personAliases": row.get("personAliases", []),
-                "instrumentCandidates": [],
-                "otherRelationshipTypes": [],
-                "sourceRelationshipRows": [],
-                "status": "grouped_candidate_requires_review",
-            }
-        item = grouped[key]
-        item["sourceRelationshipRows"].append(row)
-        relation_type = (row.get("relationshipType") or "").casefold()
-        attributes = row.get("attributes") or []
-        if relation_type == "instrument":
-            for attribute in attributes:
-                if attribute and attribute not in item["instrumentCandidates"]:
-                    item["instrumentCandidates"].append(attribute)
-        elif relation_type and relation_type not in item["otherRelationshipTypes"]:
-            item["otherRelationshipTypes"].append(relation_type)
-    return list(grouped.values())
-
-
-def artist_credit_rows(row, session):
+def recording_shell(row):
+    mbid = row.get("id")
+    if not mbid:
+        return None
     credits = []
     for credit in row.get("artist-credit", []):
-        if not isinstance(credit, dict) or not isinstance(credit.get("artist"), dict):
+        if not isinstance(credit, dict):
             continue
-        person = credit["artist"]
-        mbid = person.get("id")
-        detail = get_artist_detail(session, mbid) if mbid else {}
-        life = detail.get("life-span") or {}
+        artist = credit.get("artist") or {}
         credits.append({
-            "musicbrainzArtistId": mbid,
-            "name": person.get("name"),
-            "creditedAs": credit.get("name") or person.get("name"),
+            "musicbrainzArtistId": artist.get("id"),
+            "name": artist.get("name"),
+            "creditedAs": credit.get("name") or artist.get("name"),
             "creditJoinPhrase": credit.get("joinphrase", ""),
-            "disambiguation": detail.get("disambiguation") or person.get("disambiguation"),
-            "birthDate": life.get("begin"),
-            "deathDate": life.get("end"),
-            "lifeSpanEnded": life.get("ended"),
-            "biographyDateStatus": "source_supplied" if life.get("begin") or life.get("end") else "unknown",
-            "personAliases": [
-                alias.get("name") for alias in detail.get("aliases", [])
-                if alias.get("name")
-            ],
-            "artistLookupError": detail.get("_lookupError"),
+            "disambiguation": artist.get("disambiguation"),
         })
-    return credits
+    return {
+        "musicbrainzRecordingId": mbid,
+        "title": row.get("title"),
+        "disambiguation": row.get("disambiguation"),
+        "lengthMs": row.get("length"),
+        "artistCredits": credits,
+        "musicbrainzFirstReleaseDate": row.get("first-release-date"),
+        "recordingDate": {
+            "value": None, "status": "unknown",
+            "note": "No verified recording/session date established by this artist-browse import.",
+        },
+        "recordingDateCandidates": [
+            {
+                "value": m.group(0),
+                "precision": "day" if len(re.split(r"[-/]", m.group(0))) == 3 else
+                             "month" if len(re.split(r"[-/]", m.group(0))) == 2 else "year",
+                "status": "unverified_candidate",
+                "sourceField": "MusicBrainz recording disambiguation",
+                "note": "Date-like text only; not independently verified as the recording/session date.",
+            } for m in DATE_RE.finditer(row.get("disambiguation") or "")
+        ],
+        "recordingPersonRelationshipCandidates": [],
+        "workRelationshipCandidates": [],
+        "workCreditCandidates": [],
+        "releases": [],
+        "releaseGroups": [],
+        "earliestReleaseEvidence": [],
+        "source": {
+            "name": "MusicBrainz",
+            "recordingUrl": f"https://musicbrainz.org/recording/{mbid}",
+            "retrievedAt": datetime.now(timezone.utc).isoformat(),
+            "collectionMethod": "artist browse",
+            "artistIds": [],
+            "licenceNote": "Core MusicBrainz data is CC0; review separate terms for supplementary data.",
+        },
+        "reviewStatus": "unreviewed",
+        "enrichmentStatus": {
+            "personBiographies": "deferred_to_later_enrichment",
+            "workCredits": "deferred_to_later_enrichment",
+            "recordingAndWorkRelationships": "included_when_returned_by_browse",
+            "releaseAppearances": "being_collected_from_artist_and_track_artist_release_browse",
+        },
+        "limitations": [
+            "Artist browse is based on MusicBrainz links; it is not guaranteed to represent every historical performance or session credit.",
+            "Artist credits are not a complete session-musician or instrument-credit list.",
+            "Person birth/death dates and detailed work-credit roles are deferred to a separate cached enrichment pass.",
+            "First release date is not the recording date.",
+            "Release-group first-release dates are source assertions, not independent proof of the earliest historical issue of a recording.",
+            "Artist-centric collection is not a strict jazz-tag filter; genre classification and scope review remain separate.",
+        ],
+    }
 
 
-def date_candidates(disambiguation):
-    """Extract year/month/day-looking strings without asserting they are session dates."""
-    candidates = []
-    for match in DATE_RE.finditer(disambiguation or ""):
-        raw = match.group(0)
-        precision = "day" if len(raw.split("-")) == 3 or len(raw.split("/")) == 3 else (
-            "month" if len(raw.split("-")) == 2 or len(raw.split("/")) == 2 else "year"
-        )
-        candidates.append({
-            "value": raw,
-            "precision": precision,
-            "status": "unverified_candidate",
-            "sourceField": "MusicBrainz recording disambiguation",
-            "note": "Date-like text only; not independently verified as the recording/session date.",
+def add_relationships(record, row):
+    for relation in row.get("relations", []):
+        artist = relation.get("artist") or {}
+        work = relation.get("work") or {}
+        if artist.get("id"):
+            candidate = {
+                "musicbrainzArtistId": artist.get("id"),
+                "personName": artist.get("name"),
+                "relationshipType": relation.get("type"),
+                "attributes": relation.get("attributes", []),
+                "direction": relation.get("direction"),
+                "source": "MusicBrainz artist relationship returned by artist browse",
+                "status": "candidate_personnel_credit_requires_review",
+            }
+            key = json.dumps(candidate, sort_keys=True, ensure_ascii=False)
+            existing = {json.dumps(x, sort_keys=True, ensure_ascii=False)
+                        for x in record["recordingPersonRelationshipCandidates"]}
+            if key not in existing:
+                record["recordingPersonRelationshipCandidates"].append(candidate)
+        if work.get("id"):
+            candidate = {
+                "type": relation.get("type"),
+                "targetId": work.get("id"),
+                "targetName": work.get("title"),
+                "attributes": relation.get("attributes", []),
+                "direction": relation.get("direction"),
+                "source": "MusicBrainz work relationship returned by artist browse",
+                "status": "candidate_work_link_not_curated",
+            }
+            key = json.dumps(candidate, sort_keys=True, ensure_ascii=False)
+            existing = {json.dumps(x, sort_keys=True, ensure_ascii=False)
+                        for x in record["workRelationshipCandidates"]}
+            if key not in existing:
+                record["workRelationshipCandidates"].append(candidate)
+
+
+def add_release(record, release):
+    group = release.get("release-group") or {}
+    group_id = group.get("id")
+    release_date = release.get("date") or None
+    release_row = {
+        "musicbrainzReleaseId": release.get("id"),
+        "title": release.get("title"),
+        "date": release_date,
+        "datePrecision": (
+            "day" if release_date and len(release_date.split("-")) == 3 else
+            "month" if release_date and len(release_date.split("-")) == 2 else
+            "year" if release_date else "unknown"
+        ),
+        "country": release.get("country"),
+        "status": release.get("status"),
+        "musicbrainzReleaseGroupId": group_id,
+        "releaseGroupTitle": group.get("title"),
+        "releaseGroupFirstReleaseDate": group.get("first-release-date"),
+        "source": "MusicBrainz artist/track-artist release browse",
+    }
+    release_id = release_row.get("musicbrainzReleaseId")
+    if release_id and not any(x.get("musicbrainzReleaseId") == release_id for x in record["releases"]):
+        record["releases"].append(release_row)
+    if group_id and not any(x.get("musicbrainzReleaseGroupId") == group_id for x in record["releaseGroups"]):
+        first_date = group.get("first-release-date")
+        record["releaseGroups"].append({
+            "musicbrainzReleaseGroupId": group_id,
+            "title": group.get("title"),
+            "firstReleaseDate": first_date,
+            "primaryType": group.get("primary-type"),
+            "secondaryTypes": group.get("secondary-types", []),
+            "disambiguation": group.get("disambiguation"),
+            "dateStatus": "musicbrainz_source_reported_candidate" if first_date else "unknown",
+            "source": "MusicBrainz release-group object embedded in artist release browse",
         })
-    return candidates
+        if first_date:
+            precision = "day" if len(first_date.split("-")) == 3 else (
+                "month" if len(first_date.split("-")) == 2 else "year"
+            )
+            record["earliestReleaseEvidence"].append({
+                "date": first_date, "precision": precision,
+                "releaseGroupId": group_id, "releaseGroupTitle": group.get("title"),
+                "status": "musicbrainz_source_reported_candidate",
+                "source": "MusicBrainz release-group object embedded in artist release browse",
+                "note": "Source-reported first date for this release group; not independent proof of the earliest historical issue of this recording.",
+            })
+
+
+def extract_release_recordings(release):
+    found = []
+    for medium in release.get("media", []):
+        for track in medium.get("tracks", []):
+            recording = track.get("recording") or {}
+            if recording.get("id"):
+                found.append(recording)
+    return found
+
+
+def browse_recordings(session, artist_id):
+    offset = 0
+    count = None
+    all_rows = []
+    while count is None or offset < count:
+        data = request_json(session, f"{API}/recording/", {
+            "artist": artist_id, "fmt": "json", "limit": PAGE_SIZE,
+            "offset": offset,
+            "inc": "artist-credits+artist-rels+work-rels+recording-level-rels+work-level-rels",
+        })
+        rows = data.get("recordings", [])
+        count = data.get("recording-count", len(rows))
+        if not rows:
+            break
+        all_rows.extend(rows)
+        offset += len(rows)
+        print(f"  recording browse: {min(offset, count)}/{count}", flush=True)
+    return all_rows
+
+
+def browse_releases(session, artist_id, browse_key):
+    offset = 0
+    count = None
+    all_rows = []
+    while count is None or offset < count:
+        data = request_json(session, f"{API}/release/", {
+            browse_key: artist_id, "fmt": "json", "limit": PAGE_SIZE,
+            "offset": offset,
+            "inc": "artist-credits+recordings+release-groups+media+recording-level-rels+work-level-rels",
+        })
+        rows = data.get("releases", [])
+        count = data.get("release-count", len(rows))
+        if not rows:
+            break
+        all_rows.extend(rows)
+        offset += len(rows)
+        print(f"  {browse_key} release browse: {min(offset, count)}/{count}", flush=True)
+    return all_rows
+
+
+def save_checkpoint(records, artist_log, release_log):
+    payload = build_payload(records, artist_log, release_log, partial=True)
+    output = Path("artifacts/musicbrainz-artist-browse.json")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def build_payload(records, artist_log, release_log, partial=False):
+    for record in records.values():
+        record["source"]["retrievedAt"] = datetime.now(timezone.utc).isoformat()
+    return {
+        "schemaVersion": 5,
+        "dataset": "musicbrainz-artist-browse",
+        "generatedAt": datetime.now(timezone.utc).isoformat(),
+        "partialCheckpoint": partial,
+        "recordCount": len(records),
+        "selection": {
+            "method": "artist MBID browse with paginated recording browse plus artist and track_artist release browse",
+            "pageSize": PAGE_SIZE,
+            "artists": ARTISTS,
+            "genrePolicy": "No strict jazz-tag filter at import time; artist association is the discovery boundary and genre review is separate.",
+        },
+        "artistResolutionLog": artist_log,
+        "releaseBrowseLog": release_log,
+        "enrichmentSummary": {
+            "perRecordingDetailLookups": 0,
+            "personBiographyLookups": 0,
+            "workDetailLookups": 0,
+            "personBiographies": "deferred",
+            "workCreditRoleEnrichment": "deferred",
+            "recordingRelationships": "included when returned by browse request",
+            "releaseCollection": "artist and track_artist release browse; release editions deduplicated by release MBID",
+            "deduplication": "recording MBID; release MBID; release-group MBID",
+        },
+        "records": list(records.values()),
+    }
 
 
 def main():
     session = requests.Session()
     session.headers.update({"User-Agent": USER_AGENT})
     records = {}
-    search_log = []
+    artist_log = []
+    release_log = []
 
-    for artist in ARTISTS:
+    for artist_name in ARTISTS:
+        print(f"Resolving artist: {artist_name}", flush=True)
         try:
-            rows = get_recordings(session, artist)
-            search_log.append({"artistQuery": artist, "returned": len(rows), "status": "ok"})
+            artist, log = resolve_artist(session, artist_name)
         except requests.RequestException as exc:
-            search_log.append({"artistQuery": artist, "returned": 0, "status": "error", "message": str(exc)})
+            artist_log.append({"artistQuery": artist_name, "status": "resolution_error", "message": str(exc)})
+            save_checkpoint(records, artist_log, release_log)
             continue
+        artist_log.append(log)
+        if not artist:
+            save_checkpoint(records, artist_log, release_log)
+            continue
+        artist_id = artist["id"]
+        artist_source = {
+            "artistId": artist_id, "name": artist.get("name"),
+            "disambiguation": artist.get("disambiguation"),
+        }
+        try:
+            rows = browse_recordings(session, artist_id)
+            for row in rows:
+                record = recording_shell(row)
+                if not record:
+                    continue
+                mbid = record["musicbrainzRecordingId"]
+                if mbid not in records:
+                    records[mbid] = record
+                existing = records[mbid]
+                if artist_id not in existing["source"]["artistIds"]:
+                    existing["source"]["artistIds"].append(artist_id)
+                add_relationships(existing, row)
+        except requests.RequestException as exc:
+            artist_log[-1]["recordingBrowseError"] = str(exc)
 
-        for row in rows:
-            mbid = row.get("id")
-            if not mbid or mbid in records:
-                continue
+        for browse_key in ("artist", "track_artist"):
             try:
-                detail = get_recording_detail(session, mbid)
-                # The lookup response is preferred, while retaining search-result fallbacks.
-                merged = {**row, **detail}
-                credits = artist_credit_rows(merged, session)
-                # Release-group data is embedded on each linked release in the
-                # recording lookup response. Build a deduplicated group collection
-                # from those embedded objects rather than expecting a top-level
-                # "release-groups" array (which this endpoint does not return).
-                release_group_by_id = {}
-                for release in merged.get("releases", []):
-                    group = release.get("release-group") or {}
-                    group_id = group.get("id")
-                    if not group_id:
-                        continue
-                    if group_id not in release_group_by_id:
-                        release_group_by_id[group_id] = {
-                            "musicbrainzReleaseGroupId": group_id,
-                            "title": group.get("title"),
-                            "firstReleaseDate": group.get("first-release-date"),
-                            "primaryType": group.get("primary-type"),
-                            "secondaryTypes": group.get("secondary-types", []),
-                            "disambiguation": group.get("disambiguation"),
-                            "dateStatus": (
-                                "musicbrainz_source_reported_candidate"
-                                if group.get("first-release-date")
-                                else "unknown"
-                            ),
-                            "source": "MusicBrainz release-group object embedded in recording lookup release",
-                        }
-
-                release_groups = list(release_group_by_id.values())
-                releases = []
-                for release in merged.get("releases", []):
-                    embedded_group = release.get("release-group") or {}
-                    group_id = embedded_group.get("id")
-                    group_row = release_group_by_id.get(group_id, {})
-                    release_date = release.get("date") or ""
-                    releases.append({
-                        "musicbrainzReleaseId": release.get("id"),
-                        "title": release.get("title"),
-                        "date": release_date or None,
-                        "datePrecision": (
-                            "day" if len(release_date.split("-")) == 3 else
-                            "month" if len(release_date.split("-")) == 2 else
-                            "year" if release_date else "unknown"
-                        ),
-                        "country": release.get("country"),
-                        "status": release.get("status"),
-                        "musicbrainzReleaseGroupId": group_id,
-                        "releaseGroupTitle": group_row.get("title"),
-                        "releaseGroupFirstReleaseDate": group_row.get("firstReleaseDate"),
-                    })
-
-                work_relationships = []
-                person_relationships = []
-                work_credit_candidates = []
-                for relation in merged.get("relations", []):
-                    if relation.get("work"):
-                        target = relation["work"]
-                        work_relationships.append({
-                            "type": relation.get("type"),
-                            "targetId": target.get("id"),
-                            "targetName": target.get("title"),
-                            "attributes": relation.get("attributes", []),
-                            "direction": relation.get("direction"),
-                            "source": "MusicBrainz recording relationship",
-                            "status": "candidate_work_link_not_curated",
-                        })
-                        work_id = target.get("id")
-                        if work_id:
-                            try:
-                                work = get_work_detail(session, work_id)
-                                for work_relation in work.get("relations", []):
-                                    person = work_relation.get("artist") or {}
-                                    if person.get("id"):
-                                        work_credit_candidates.append({
-                                            "workMusicBrainzId": work_id,
-                                            "workTitle": work.get("title"),
-                                            "musicbrainzArtistId": person.get("id"),
-                                            "personName": person.get("name"),
-                                            **person_biography(session, person.get("id")),
-                                            "relationshipType": work_relation.get("type"),
-                                            "attributes": work_relation.get("attributes", []),
-                                            "source": "MusicBrainz work artist relationship",
-                                            "status": "candidate_composer_lyricist_role_requires_review",
-                                        })
-                            except requests.RequestException as exc:
-                                work_credit_candidates.append({
-                                    "workMusicBrainzId": work_id,
-                                    "lookupError": str(exc),
-                                    "status": "work_lookup_error",
-                                })
-                    elif relation.get("artist"):
-                        person = relation["artist"]
-                        person_relationships.append({
-                            "musicbrainzArtistId": person.get("id"),
-                            "personName": person.get("name"),
-                            **person_biography(session, person.get("id")),
-                            "relationshipType": relation.get("type"),
-                            "attributes": relation.get("attributes", []),
-                            "direction": relation.get("direction"),
-                            "source": "MusicBrainz recording artist relationship",
-                            "status": "candidate_personnel_credit_requires_review",
-                        })
-
-                grouped_personnel = grouped_personnel_candidates(person_relationships)
-                disambiguation = merged.get("disambiguation")
-                records[mbid] = {
-                    "musicbrainzRecordingId": mbid,
-                    "title": merged.get("title"),
-                    "disambiguation": disambiguation,
-                    "titleReviewFlags": (
-                        ["possible edition/remaster/take suffix; review canonical title"]
-                        if re.search(r"\b(remaster(?:ed)?|alternate|alt\.|take\s+\d+|bonus track)\b", merged.get("title") or "", re.I)
-                        else []
-                    ),
-                    "lengthMs": merged.get("length"),
-                    "artistCredits": credits,
-                    "workRelationshipCandidates": work_relationships,
-                    "recordingPersonRelationshipCandidates": person_relationships,
-                    "groupedPersonnelCandidates": grouped_personnel,
-                    "workCreditCandidates": work_credit_candidates,
-                    "musicbrainzFirstReleaseDate": merged.get("first-release-date"),
-                    "recordingDate": {
-                        "value": None,
-                        "status": "unknown",
-                        "note": "No verified recording/session date established by this import.",
-                    },
-                    "recordingDateCandidates": date_candidates(disambiguation),
-                    "releases": releases,
-                    "releaseGroups": release_groups,
-                    "earliestReleaseEvidence": [
-                        {
-                            "date": group.get("firstReleaseDate"),
-                            "precision": (
-                                "day" if len((group.get("firstReleaseDate") or "").split("-")) == 3 else
-                                "month" if len((group.get("firstReleaseDate") or "").split("-")) == 2 else
-                                "year" if group.get("firstReleaseDate") else "unknown"
-                            ),
-                            "releaseGroupId": group.get("musicbrainzReleaseGroupId"),
-                            "releaseGroupTitle": group.get("title"),
-                            "status": group.get("dateStatus"),
-                            "source": group.get("source"),
-                            "note": "MusicBrainz reports this as the earliest release date within the release group; it is not independent proof of the earliest historical issue of this recording.",
-                        }
-                        for group in release_groups if group.get("firstReleaseDate")
-                    ],
-                    "source": {
-                        "name": "MusicBrainz",
-                        "recordingUrl": f"https://musicbrainz.org/recording/{mbid}",
-                        "retrievedAt": datetime.now(timezone.utc).isoformat(),
-                        "searchArtist": artist,
-                        "licenceNote": "Core MusicBrainz data is CC0; review separate terms for supplementary data.",
-                    },
-                    "reviewStatus": "unreviewed",
-                    "limitations": [
-                        "Artist credits are not a complete session-musician or instrument-credit list.",
-                        "Artist life-span dates are source-supplied biographical data, not independently verified here.",
-                        "Recording artist relationships are candidates, not automatically complete session personnel or instrument credits.",
-                        "Grouped personnel are convenience groupings; inspect sourceRelationshipRows and do not treat candidate instruments as verified without review.",
-                        "Non-instrument relationships are retained separately and are not presented as instruments.",
-                        "Work artist relationships are candidates; composer/lyricist roles must be checked before being treated as definitive.",
-                        "First release date is not the recording date.",
-                        "Release editions and reissues do not independently establish the earliest historical release.",
-                        "Release-group first-release dates are MusicBrainz source assertions within that group, not independent proof of the earliest historical issue of the recording.",
-                        "The recording lookup's linked release and release-group lists are limited by the MusicBrainz API; absence from these lists does not prove no other editions exist.",
-                        "Search results are a small discovery sample, not a comprehensive jazz dataset.",
-                    ],
-                }
-            except requests.RequestException as exc:
-                search_log.append({
-                    "artistQuery": artist, "recordingId": mbid,
-                    "returned": 0, "status": "recording_detail_error", "message": str(exc),
+                releases = browse_releases(session, artist_id, browse_key)
+                release_log.append({
+                    "artist": artist_name, "artistId": artist_id,
+                    "browseKey": browse_key, "releaseCountReturned": len(releases),
+                    "status": "ok",
                 })
+                for release in releases:
+                    for recording_row in extract_release_recordings(release):
+                        shell = recording_shell(recording_row)
+                        if not shell:
+                            continue
+                        mbid = shell["musicbrainzRecordingId"]
+                        if mbid not in records:
+                            records[mbid] = shell
+                        record = records[mbid]
+                        if artist_id not in record["source"]["artistIds"]:
+                            record["source"]["artistIds"].append(artist_id)
+                        add_release(record, release)
+                        add_relationships(record, recording_row)
+            except requests.RequestException as exc:
+                release_log.append({
+                    "artist": artist_name, "artistId": artist_id,
+                    "browseKey": browse_key, "status": "error", "message": str(exc),
+                })
+        save_checkpoint(records, artist_log, release_log)
+        print(f"Completed {artist_name}; unique recordings so far: {len(records)}", flush=True)
 
-    payload = {
-        "schemaVersion": 4,
-        "dataset": "musicbrainz-recording-pilot",
-        "generatedAt": datetime.now(timezone.utc).isoformat(),
-        "recordCount": len(records),
-        "selection": {
-            "method": "small jazz-tagged artist-query sample",
-            "perArtistLimit": PER_ARTIST,
-            "artists": ARTISTS,
-        },
-        "searchLog": search_log,
-        "enrichmentSummary": {
-            "uniqueArtistLookups": len(artist_cache),
-            "artistLookupsWithErrors": sum(bool(v.get("_lookupError")) for v in artist_cache.values()),
-            "uniqueWorkLookups": len(work_cache),
-            "workLookupsWithErrors": sum(bool(v.get("_lookupError")) for v in work_cache.values()),
-            "secondaryPeopleEnriched": "birth/death dates and disambiguation attached where MusicBrainz artist lookup succeeds",
-            "personnelGroupingPolicy": "grouped by MusicBrainz artist ID; only relationshipType=instrument contributes to instrumentCandidates; all original relationship rows retained",
-            "dateCandidatePolicy": "disambiguation text is retained only as unverified candidate evidence",
-            "releaseEvidencePolicy": "retain individual release editions separately from release groups; group first-release dates are source-reported candidates, not independently verified earliest historical issues",
-        },
-        "records": list(records.values()),
-    }
-    output = Path("artifacts/musicbrainz-pilot.json")
+    payload = build_payload(records, artist_log, release_log, partial=False)
+    output = Path("artifacts/musicbrainz-artist-browse.json")
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"Wrote {len(records)} unique recording records to {output}")
-    print(f"Artist lookups: {len(artist_cache)}; errors: {payload['enrichmentSummary']['artistLookupsWithErrors']}")
+    print(f"Wrote {len(records)} unique recordings to {output}")
     if not records:
-        raise SystemExit("No recordings returned; inspect the search log and API availability.")
+        raise SystemExit("No recordings returned; inspect artist resolution and browse logs.")
 
 
 if __name__ == "__main__":
