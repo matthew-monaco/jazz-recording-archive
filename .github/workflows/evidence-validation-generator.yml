@@ -38,6 +38,9 @@ jobs:
         run: python -m pip install --upgrade requests
 
       - name: Generate validation sample
+        env:
+          SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
+          SPOTIFY_CLIENT_SECRET: ${{ secrets.SPOTIFY_CLIENT_SECRET }}
         run: |
           python scripts/generate_evidence_validation.py \
             --per-artist "${{ inputs.per_artist }}" \
