@@ -1,0 +1,50 @@
+name: Match the twenty archive recordings directly to Spotify
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: jazz-archive-direct-spotify-twenty
+  cancel-in-progress: false
+
+jobs:
+  match-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: python -m pip install requests
+
+      - name: Match the existing twenty recordings
+        env:
+          SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
+          SPOTIFY_CLIENT_SECRET: ${{ secrets.SPOTIFY_CLIENT_SECRET }}
+          SPOTIFY_MARKET: US
+        run: |
+          python -m py_compile scripts/match_archive_spotify.py
+          python scripts/match_archive_spotify.py
+
+      - name: Commit and deploy Spotify results
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/data/archive.json
+          git commit -m "Match twenty archive recordings directly against Spotify"
+          git fetch origin main
+          git rebase origin/main
+          git push origin HEAD:main
+          gh workflow run deploy.yml --ref main
