@@ -70,7 +70,7 @@ def get_recordings(session, artist):
 def get_recording_detail(session, mbid):
     return request_json(
         session, f"{API}/recording/{mbid}",
-        {"fmt": "json", "inc": "artists+artist-credits+releases+work-rels+artist-rels"},
+        {"fmt": "json", "inc": "artists+artist-credits+releases+release-groups+work-rels+artist-rels"},
     )
 
 
@@ -223,15 +223,59 @@ def main():
                 # The lookup response is preferred, while retaining search-result fallbacks.
                 merged = {**row, **detail}
                 credits = artist_credit_rows(merged, session)
+                # MusicBrainz can return both linked releases and release groups
+                # from the recording lookup. Keep them distinct: a release is an
+                # edition; a release group clusters editions of the same product.
+                release_groups = []
+                release_group_by_id = {}
+                for group in merged.get("release-groups", []):
+                    group_id = group.get("id")
+                    group_row = {
+                        "musicbrainzReleaseGroupId": group_id,
+                        "title": group.get("title"),
+                        "firstReleaseDate": group.get("first-release-date"),
+                        "primaryType": group.get("primary-type"),
+                        "secondaryTypes": group.get("secondary-types", []),
+                        "disambiguation": group.get("disambiguation"),
+                        "artistCredits": [
+                            {
+                                "name": (credit.get("artist") or {}).get("name"),
+                                "musicbrainzArtistId": (credit.get("artist") or {}).get("id"),
+                                "creditedAs": credit.get("name"),
+                            }
+                            for credit in group.get("artist-credit", [])
+                            if isinstance(credit, dict) and credit.get("artist")
+                        ],
+                        "dateStatus": (
+                            "musicbrainz_source_reported_candidate"
+                            if group.get("first-release-date")
+                            else "unknown"
+                        ),
+                        "source": "MusicBrainz recording lookup, release-groups include",
+                    }
+                    release_groups.append(group_row)
+                    if group_id:
+                        release_group_by_id[group_id] = group_row
+
                 releases = []
                 for release in merged.get("releases", []):
+                    embedded_group = release.get("release-group") or {}
+                    group_id = embedded_group.get("id")
+                    group_row = release_group_by_id.get(group_id, {})
                     releases.append({
                         "musicbrainzReleaseId": release.get("id"),
                         "title": release.get("title"),
                         "date": release.get("date"),
+                        "datePrecision": (
+                            "day" if len(release.get("date", "").split("-")) == 3 else
+                            "month" if len(release.get("date", "").split("-")) == 2 else
+                            "year" if release.get("date") else "unknown"
+                        ),
                         "country": release.get("country"),
                         "status": release.get("status"),
-                        "releaseGroupId": (release.get("release-group") or {}).get("id"),
+                        "musicbrainzReleaseGroupId": group_id,
+                        "releaseGroupTitle": group_row.get("title") or embedded_group.get("title"),
+                        "releaseGroupFirstReleaseDate": group_row.get("firstReleaseDate") or embedded_group.get("first-release-date"),
                     })
 
                 work_relationships = []
@@ -311,6 +355,23 @@ def main():
                     },
                     "recordingDateCandidates": date_candidates(disambiguation),
                     "releases": releases,
+                    "releaseGroups": release_groups,
+                    "earliestReleaseEvidence": [
+                        {
+                            "date": group.get("firstReleaseDate"),
+                            "precision": (
+                                "day" if len((group.get("firstReleaseDate") or "").split("-")) == 3 else
+                                "month" if len((group.get("firstReleaseDate") or "").split("-")) == 2 else
+                                "year" if group.get("firstReleaseDate") else "unknown"
+                            ),
+                            "releaseGroupId": group.get("musicbrainzReleaseGroupId"),
+                            "releaseGroupTitle": group.get("title"),
+                            "status": group.get("dateStatus"),
+                            "source": group.get("source"),
+                            "note": "MusicBrainz reports this as the earliest release date within the release group; it is not independent proof of the earliest historical issue of this recording.",
+                        }
+                        for group in release_groups if group.get("firstReleaseDate")
+                    ],
                     "source": {
                         "name": "MusicBrainz",
                         "recordingUrl": f"https://musicbrainz.org/recording/{mbid}",
@@ -328,6 +389,8 @@ def main():
                         "Work artist relationships are candidates; composer/lyricist roles must be checked before being treated as definitive.",
                         "First release date is not the recording date.",
                         "Release editions and reissues do not independently establish the earliest historical release.",
+                        "Release-group first-release dates are MusicBrainz source assertions within that group, not independent proof of the earliest historical issue of the recording.",
+                        "The recording lookup's linked release and release-group lists are limited by the MusicBrainz API; absence from these lists does not prove no other editions exist.",
                         "Search results are a small discovery sample, not a comprehensive jazz dataset.",
                     ],
                 }
@@ -338,7 +401,7 @@ def main():
                 })
 
     payload = {
-        "schemaVersion": 3,
+        "schemaVersion": 4,
         "dataset": "musicbrainz-recording-pilot",
         "generatedAt": datetime.now(timezone.utc).isoformat(),
         "recordCount": len(records),
@@ -356,6 +419,7 @@ def main():
             "secondaryPeopleEnriched": "birth/death dates and disambiguation attached where MusicBrainz artist lookup succeeds",
             "personnelGroupingPolicy": "grouped by MusicBrainz artist ID; only relationshipType=instrument contributes to instrumentCandidates; all original relationship rows retained",
             "dateCandidatePolicy": "disambiguation text is retained only as unverified candidate evidence",
+            "releaseEvidencePolicy": "retain individual release editions separately from release groups; group first-release dates are source-reported candidates, not independently verified earliest historical issues",
         },
         "records": list(records.values()),
     }
