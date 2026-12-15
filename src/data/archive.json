@@ -1,7 +1,7 @@
 {
-  "schemaVersion": 2,
-  "generatedAt": "2026-12-15T18:16:26.360807+00:00",
-  "sourceDataset": "musicbrainz-recording-pilot",
+  "schemaVersion": 3,
+  "generatedAt": "2026-12-15T21:30:48.540631+00:00",
+  "sourceDataset": "metabrainz-canonical-index-five-recording-test",
   "recordings": [
     {
       "id": "6e9201ce-a361-4f61-954d-1fd678bed36c",
@@ -12411,6 +12411,747 @@
       "spotify": {
         "status": "not_checked"
       }
+    },
+    {
+      "id": "e6826ca4-771a-4095-bc2b-c601b4ede263",
+      "title": "Black Bottom Stomp",
+      "disambiguation": "",
+      "durationMs": 192773,
+      "recordingDate": {
+        "display": null,
+        "start": null,
+        "end": null,
+        "precision": "unknown",
+        "status": "unknown",
+        "confidence": "unknown",
+        "sourceIds": [],
+        "note": "No verified recording/session date was established by this canonical-index smoke test."
+      },
+      "recordingDateCandidates": [],
+      "earliestReleaseDate": {
+        "display": null,
+        "start": null,
+        "end": null,
+        "precision": "unknown",
+        "status": "unknown",
+        "confidence": "unknown",
+        "sourceIds": [],
+        "note": "Earliest historical issue is not established; MusicBrainz release-group dates are retained only as candidates."
+      },
+      "earliestReleaseCandidates": [],
+      "credits": [
+        {
+          "personId": "3d094919-071f-4070-95dc-e1f350e4a5f3",
+          "role": "artist_credit",
+          "instruments": [],
+          "creditedAs": "Jelly Roll Morton",
+          "status": "source_credit",
+          "source": "MusicBrainz artist credit"
+        }
+      ],
+      "works": [
+        {
+          "id": "12ed6f48-fb2a-32a2-a625-f116d62cb188",
+          "title": "Black Bottom Stomp"
+        }
+      ],
+      "genres": [],
+      "styles": [],
+      "releases": [
+        {
+          "releaseId": "05cf1424-81ed-4a06-a80b-fc42f62ce0bc",
+          "title": "Mr. Jelly Lord",
+          "date": "2006-06",
+          "datePrecision": "month",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": "XE",
+          "status": "Official"
+        }
+      ],
+      "identifiers": {
+        "musicbrainz": "e6826ca4-771a-4095-bc2b-c601b4ede263"
+      },
+      "sources": [
+        {
+          "source": "MetaBrainz MusicBrainz Canonical Data",
+          "sourceId": "e6826ca4-771a-4095-bc2b-c601b4ede263",
+          "url": "https://musicbrainz.org/recording/e6826ca4-771a-4095-bc2b-c601b4ede263",
+          "note": "Recording candidate discovered from the canonical MusicBrainz dataset index; canonical selection is a matching aid, not proof that alternate takes or live performances are equivalent."
+        },
+        {
+          "source": "MusicBrainz JSON web service",
+          "sourceId": "e6826ca4-771a-4095-bc2b-c601b4ede263",
+          "url": "https://musicbrainz.org/recording/e6826ca4-771a-4095-bc2b-c601b4ede263",
+          "note": "Recording-level credits, relationships and release references. Artist-credit is not assumed to be complete session personnel."
+        }
+      ],
+      "reviewStatus": "unreviewed",
+      "spotify": {
+        "status": "ambiguous",
+        "candidateTrackIds": [
+          "6l0tpooR4BOppQiYcay9O9",
+          "3zPUuRnmclI9WiLbmt8lmB",
+          "7xgXjjTpFdsUxf4dVj1AtM",
+          "55Id5tw7SzQpm2iN9ENNWn",
+          "3rUC0xAoIMyK9vLI6Tz5me",
+          "3xZTC6uGNl82p4gnPszCj2",
+          "0kaEJsrZR3q7n0mED80PRp",
+          "356RNq5DLj2mf3BuXQdpZH",
+          "4x5PNaTDAcMN1ZyRwmwI5m",
+          "4WxtTUen7XXVGgjMIzUmqk",
+          "5VPmpAkxueNuuBPRH2XRRK",
+          "3R8UCLIRO8TIG2WLD5zimj",
+          "35Glvsm7TdBXSOtC58Kn5i",
+          "6jS14FMzhweBDv9eSrNsbb",
+          "28dixP6ajCvcFPxj9Fd5rE",
+          "5ITbqUU0Qak3huD90XDFxh",
+          "7Li33MWlYDZ1YG0j3pe6Mh",
+          "4mgDyx8mqxS0IrGkT1nhI5",
+          "5oNsKpSxjkInP7OSlNxoIC"
+        ],
+        "note": "MetaBrainz returned 19 Spotify IDs; none selected automatically."
+      },
+      "canonicalLookup": {
+        "score": 439161.0,
+        "candidateCount": 1,
+        "source": "MetaBrainz MusicBrainz Canonical Data"
+      }
+    },
+    {
+      "id": "30701623-7870-45b1-a062-fbaa2601a7b2",
+      "title": "West End Blues",
+      "disambiguation": "",
+      "durationMs": 203000,
+      "recordingDate": {
+        "display": null,
+        "start": null,
+        "end": null,
+        "precision": "unknown",
+        "status": "unknown",
+        "confidence": "unknown",
+        "sourceIds": [],
+        "note": "No verified recording/session date was established by this canonical-index smoke test."
+      },
+      "recordingDateCandidates": [],
+      "earliestReleaseDate": {
+        "display": null,
+        "start": null,
+        "end": null,
+        "precision": "unknown",
+        "status": "unknown",
+        "confidence": "unknown",
+        "sourceIds": [],
+        "note": "Earliest historical issue is not established; MusicBrainz release-group dates are retained only as candidates."
+      },
+      "earliestReleaseCandidates": [],
+      "credits": [
+        {
+          "personId": "eea8a864-fcda-4602-9569-38ab446decd6",
+          "role": "artist_credit",
+          "instruments": [],
+          "creditedAs": "Louis Armstrong",
+          "status": "source_credit",
+          "source": "MusicBrainz artist credit"
+        }
+      ],
+      "works": [
+        {
+          "id": "a97c426c-c138-4531-9d4a-e2eb0bca7961",
+          "title": "West End Blues"
+        }
+      ],
+      "genres": [],
+      "styles": [],
+      "releases": [
+        {
+          "releaseId": "af3cb4e2-e641-4293-a152-1f7e42504a49",
+          "title": "The Complete Satchmo Plays King Oliver",
+          "date": "2016-01-29",
+          "datePrecision": "day",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": "XE",
+          "status": "Official"
+        }
+      ],
+      "identifiers": {
+        "musicbrainz": "30701623-7870-45b1-a062-fbaa2601a7b2"
+      },
+      "sources": [
+        {
+          "source": "MetaBrainz MusicBrainz Canonical Data",
+          "sourceId": "30701623-7870-45b1-a062-fbaa2601a7b2",
+          "url": "https://musicbrainz.org/recording/30701623-7870-45b1-a062-fbaa2601a7b2",
+          "note": "Recording candidate discovered from the canonical MusicBrainz dataset index; canonical selection is a matching aid, not proof that alternate takes or live performances are equivalent."
+        },
+        {
+          "source": "MusicBrainz JSON web service",
+          "sourceId": "30701623-7870-45b1-a062-fbaa2601a7b2",
+          "url": "https://musicbrainz.org/recording/30701623-7870-45b1-a062-fbaa2601a7b2",
+          "note": "Recording-level credits, relationships and release references. Artist-credit is not assumed to be complete session personnel."
+        }
+      ],
+      "reviewStatus": "unreviewed",
+      "spotify": {
+        "status": "ambiguous",
+        "candidateTrackIds": [
+          "3QrUEYPb6vUdHXooYLYDt9",
+          "1fcHyenlOvYHnF3xMz2wDB",
+          "6s2kFdzCishg1MQ6GyDc0w",
+          "73rDrOynPikBx4wue2yZmH",
+          "0j5P4XMjLIU0bbF5sPHq0f",
+          "3TKUQxfdbjX12YKYezm8E3",
+          "2Bu6ptpYUKyR9g6S0ttsbL"
+        ],
+        "note": "MetaBrainz returned 7 Spotify IDs; none selected automatically."
+      },
+      "canonicalLookup": {
+        "score": 750307.0,
+        "candidateCount": 1,
+        "source": "MetaBrainz MusicBrainz Canonical Data"
+      }
+    },
+    {
+      "id": "71655cfe-9e7a-4b17-b48f-3abb37f4f1a8",
+      "title": "Ko-Ko",
+      "disambiguation": "",
+      "durationMs": 163640,
+      "recordingDate": {
+        "display": null,
+        "start": null,
+        "end": null,
+        "precision": "unknown",
+        "status": "unknown",
+        "confidence": "unknown",
+        "sourceIds": [],
+        "note": "No verified recording/session date was established by this canonical-index smoke test."
+      },
+      "recordingDateCandidates": [],
+      "earliestReleaseDate": {
+        "display": null,
+        "start": null,
+        "end": null,
+        "precision": "unknown",
+        "status": "unknown",
+        "confidence": "unknown",
+        "sourceIds": [],
+        "note": "Earliest historical issue is not established; MusicBrainz release-group dates are retained only as candidates."
+      },
+      "earliestReleaseCandidates": [],
+      "credits": [
+        {
+          "personId": "3af06bc4-68ad-4cae-bb7a-7eeeb45e411f",
+          "role": "artist_credit",
+          "instruments": [],
+          "creditedAs": "Duke Ellington",
+          "status": "source_credit",
+          "source": "MusicBrainz artist credit"
+        }
+      ],
+      "works": [
+        {
+          "id": "99c729a1-7674-4444-a9cc-fdbf701d6893",
+          "title": "Ko-Ko"
+        }
+      ],
+      "genres": [],
+      "styles": [],
+      "releases": [
+        {
+          "releaseId": "819bbb00-9f93-4116-995f-aa06c308be12",
+          "title": "Caravan",
+          "date": "2001",
+          "datePrecision": "year",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": "IT",
+          "status": "Official"
+        }
+      ],
+      "identifiers": {
+        "musicbrainz": "71655cfe-9e7a-4b17-b48f-3abb37f4f1a8"
+      },
+      "sources": [
+        {
+          "source": "MetaBrainz MusicBrainz Canonical Data",
+          "sourceId": "71655cfe-9e7a-4b17-b48f-3abb37f4f1a8",
+          "url": "https://musicbrainz.org/recording/71655cfe-9e7a-4b17-b48f-3abb37f4f1a8",
+          "note": "Recording candidate discovered from the canonical MusicBrainz dataset index; canonical selection is a matching aid, not proof that alternate takes or live performances are equivalent."
+        },
+        {
+          "source": "MusicBrainz JSON web service",
+          "sourceId": "71655cfe-9e7a-4b17-b48f-3abb37f4f1a8",
+          "url": "https://musicbrainz.org/recording/71655cfe-9e7a-4b17-b48f-3abb37f4f1a8",
+          "note": "Recording-level credits, relationships and release references. Artist-credit is not assumed to be complete session personnel."
+        }
+      ],
+      "reviewStatus": "unreviewed",
+      "spotify": {
+        "status": "ambiguous",
+        "candidateTrackIds": [
+          "2NFm1aDRxqs6YdYAe7tnj4",
+          "1XKaDp702IUkdp8Ra39m2v",
+          "6QCIWnDxlGITj0IGu0HLsf",
+          "76sNWABpu6cXbA2GdoSKI6",
+          "6LSSRvYuQvM9wlxTANfhoK",
+          "7KYi9uSJBpp84Q9b0PWm7L",
+          "6RCkhBKMXZwKlQQwKiyeuQ"
+        ],
+        "note": "MetaBrainz returned 7 Spotify IDs; none selected automatically."
+      },
+      "canonicalLookup": {
+        "score": 293392.0,
+        "candidateCount": 1,
+        "source": "MetaBrainz MusicBrainz Canonical Data"
+      }
+    },
+    {
+      "id": "7f3be80a-3e4f-4bc4-9935-0384936ef1fe",
+      "title": "Ornithology",
+      "disambiguation": "",
+      "durationMs": 185640,
+      "recordingDate": {
+        "display": null,
+        "start": null,
+        "end": null,
+        "precision": "unknown",
+        "status": "unknown",
+        "confidence": "unknown",
+        "sourceIds": [],
+        "note": "No verified recording/session date was established by this canonical-index smoke test."
+      },
+      "recordingDateCandidates": [],
+      "earliestReleaseDate": {
+        "display": null,
+        "start": null,
+        "end": null,
+        "precision": "unknown",
+        "status": "unknown",
+        "confidence": "unknown",
+        "sourceIds": [],
+        "note": "Earliest historical issue is not established; MusicBrainz release-group dates are retained only as candidates."
+      },
+      "earliestReleaseCandidates": [],
+      "credits": [
+        {
+          "personId": "c7356af9-9ea6-4a78-a55b-c73775716312",
+          "role": "artist_credit",
+          "instruments": [],
+          "creditedAs": "Charlie Parker",
+          "status": "source_credit",
+          "source": "MusicBrainz artist credit"
+        }
+      ],
+      "works": [
+        {
+          "id": "6c3b2860-0c5f-38fc-9e92-bc5765ec131f",
+          "title": "Ornithology"
+        }
+      ],
+      "genres": [],
+      "styles": [],
+      "releases": [
+        {
+          "releaseId": "0f764190-8573-40dd-92fd-ae45482b50f9",
+          "title": "Jazz Greats, Volume 11: Charlie Parker: Out of Nowhere",
+          "date": "1996",
+          "datePrecision": "year",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": "GB",
+          "status": "Promotion"
+        }
+      ],
+      "identifiers": {
+        "musicbrainz": "7f3be80a-3e4f-4bc4-9935-0384936ef1fe"
+      },
+      "sources": [
+        {
+          "source": "MetaBrainz MusicBrainz Canonical Data",
+          "sourceId": "7f3be80a-3e4f-4bc4-9935-0384936ef1fe",
+          "url": "https://musicbrainz.org/recording/7f3be80a-3e4f-4bc4-9935-0384936ef1fe",
+          "note": "Recording candidate discovered from the canonical MusicBrainz dataset index; canonical selection is a matching aid, not proof that alternate takes or live performances are equivalent."
+        },
+        {
+          "source": "MusicBrainz JSON web service",
+          "sourceId": "7f3be80a-3e4f-4bc4-9935-0384936ef1fe",
+          "url": "https://musicbrainz.org/recording/7f3be80a-3e4f-4bc4-9935-0384936ef1fe",
+          "note": "Recording-level credits, relationships and release references. Artist-credit is not assumed to be complete session personnel."
+        }
+      ],
+      "reviewStatus": "unreviewed",
+      "spotify": {
+        "status": "ambiguous",
+        "candidateTrackIds": [
+          "6EZNbYkKauQzsZseCRvW0z",
+          "7y9S6qzCYdkeYbWmMbAe9H",
+          "6MeUuP0JM9aTv4On3jQGWP",
+          "6A1mh31895sUIYEpOfeqC3",
+          "6OL8JhkEAbDEqkAAfZdsuq",
+          "7s1fLxwhmKa6VDNqzJzOsE",
+          "4C2oMCKWziWp01YSLOBZHU",
+          "0yc2Q3YnxX1PeRXXFBBrSm",
+          "78vuvGMqfAHj9O3poF83J6",
+          "2EWfgVTosZ2CDMZ666gr0Z",
+          "4diCBYQ4tjEbPPpbOov2ix"
+        ],
+        "note": "MetaBrainz returned 11 Spotify IDs; none selected automatically."
+      },
+      "canonicalLookup": {
+        "score": 167103.0,
+        "candidateCount": 1,
+        "source": "MetaBrainz MusicBrainz Canonical Data"
+      }
+    },
+    {
+      "id": "358664a4-6146-4fc3-b358-918c95e14a60",
+      "title": "’Round Midnight",
+      "disambiguation": "studio, 1957-04-05: solo piano recording for Riverside, master take 7",
+      "durationMs": 403000,
+      "recordingDate": {
+        "display": null,
+        "start": null,
+        "end": null,
+        "precision": "unknown",
+        "status": "unknown",
+        "confidence": "unknown",
+        "sourceIds": [],
+        "note": "No verified recording/session date was established by this canonical-index smoke test."
+      },
+      "recordingDateCandidates": [],
+      "earliestReleaseDate": {
+        "display": null,
+        "start": null,
+        "end": null,
+        "precision": "unknown",
+        "status": "unknown",
+        "confidence": "unknown",
+        "sourceIds": [],
+        "note": "Earliest historical issue is not established; MusicBrainz release-group dates are retained only as candidates."
+      },
+      "earliestReleaseCandidates": [],
+      "credits": [
+        {
+          "personId": "8e8c7417-c905-46b1-b42a-5260b4274ed4",
+          "role": "artist_credit",
+          "instruments": [],
+          "creditedAs": "Thelonious Monk",
+          "status": "source_credit",
+          "source": "MusicBrainz artist credit"
+        },
+        {
+          "personId": "8e8c7417-c905-46b1-b42a-5260b4274ed4",
+          "role": "instrument",
+          "instruments": [
+            "piano"
+          ],
+          "status": "candidate",
+          "source": "MusicBrainz recording relationship"
+        },
+        {
+          "personId": "2956e70b-3644-4ec6-a95a-14e6a1dda090",
+          "role": "producer",
+          "instruments": [],
+          "status": "candidate",
+          "source": "MusicBrainz recording relationship"
+        },
+        {
+          "personId": "e877f562-4ff2-4585-9868-4da7ad112680",
+          "role": "recording",
+          "instruments": [],
+          "status": "candidate",
+          "source": "MusicBrainz recording relationship"
+        }
+      ],
+      "works": [
+        {
+          "id": "f99aa87a-d665-3d56-8df6-1fb072ab2042",
+          "title": "’Round Midnight"
+        }
+      ],
+      "genres": [],
+      "styles": [],
+      "releases": [
+        {
+          "releaseId": "60e3ae01-7304-4528-9d30-c03cb1fb5de8",
+          "title": "Thelonious Himself",
+          "date": "1957",
+          "datePrecision": "year",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": "US",
+          "status": "Official"
+        },
+        {
+          "releaseId": "ed69ed54-0130-422c-af13-d3edf74344a2",
+          "title": "Thelonious Himself",
+          "date": "1959-06",
+          "datePrecision": "month",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": "US",
+          "status": "Official"
+        },
+        {
+          "releaseId": "9fcfd31b-6738-4053-b5b2-1325660be068",
+          "title": "Pure Monk",
+          "date": "1973",
+          "datePrecision": "year",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": "US",
+          "status": "Official"
+        },
+        {
+          "releaseId": "dba12bcd-9e56-4ccb-8bb1-94a98ebc78f6",
+          "title": "The Thelonious Monk Memorial Album",
+          "date": "1982",
+          "datePrecision": "year",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": "US",
+          "status": "Official"
+        },
+        {
+          "releaseId": "3b29c34d-00ed-4976-9e53-6a78af2b40d3",
+          "title": "Thelonious Himself",
+          "date": "1984",
+          "datePrecision": "year",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": "JP",
+          "status": "Official"
+        },
+        {
+          "releaseId": "e3b15bb7-3b66-43e5-9604-6da828d11ea1",
+          "title": "The Complete Riverside Recordings",
+          "date": "1986",
+          "datePrecision": "year",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": "US",
+          "status": "Official"
+        },
+        {
+          "releaseId": "5bf9e956-4c1f-32d3-aeba-9e710d510342",
+          "title": "Thelonious Himself",
+          "date": "1987",
+          "datePrecision": "year",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": "US",
+          "status": "Official"
+        },
+        {
+          "releaseId": "5589a37a-7b4c-4d21-88c9-77fc1ec8c9e2",
+          "title": "Thelonious Himself",
+          "date": "1987",
+          "datePrecision": "year",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": "US",
+          "status": "Official"
+        },
+        {
+          "releaseId": "f01ef2fa-6a7d-4b76-b47e-8cef5e566c20",
+          "title": "The Thelonious Monk Memorial Album",
+          "date": "1989",
+          "datePrecision": "year",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": "US",
+          "status": "Official"
+        },
+        {
+          "releaseId": "6f72b934-7c22-48c9-8c05-4dbf0d0d5c5e",
+          "title": "Jazz Piano: A Smithsonian Collection, Volume 1",
+          "date": "1994-02-01",
+          "datePrecision": "day",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": "US",
+          "status": "Official"
+        },
+        {
+          "releaseId": "71ec8498-0339-362f-b0ec-27413bef71f0",
+          "title": "Thelonious Himself",
+          "date": "1996-09-28",
+          "datePrecision": "day",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": "JP",
+          "status": "Official"
+        },
+        {
+          "releaseId": "a7c5a86e-95d0-4fd1-beea-e74ec09da598",
+          "title": "New York Anni '40: Thelonious Monk, Art Tatum & Bud Powell",
+          "date": "1997",
+          "datePrecision": "year",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": "IT",
+          "status": "Official"
+        },
+        {
+          "releaseId": "6cf1faf6-cefb-45f8-9ab4-8b1451e396dd",
+          "title": "Thelonious Himself",
+          "date": "1998-07-29",
+          "datePrecision": "day",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": "JP",
+          "status": "Official"
+        },
+        {
+          "releaseId": "f8563ddc-f441-4bce-a2d3-96b33dd73ab7",
+          "title": "The Art of the Ballad",
+          "date": "1998",
+          "datePrecision": "year",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": "DE",
+          "status": "Official"
+        },
+        {
+          "releaseId": "32b3fa44-59db-4f16-9d42-ba593be6f018",
+          "title": "85th Birthday Celebration",
+          "date": "2002-10-14",
+          "datePrecision": "day",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": "DE",
+          "status": "Official"
+        },
+        {
+          "releaseId": "d278c523-a553-498c-88fa-55d847feff01",
+          "title": "Playboy Jazz After Dark",
+          "date": "2003-04-08",
+          "datePrecision": "day",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": "US",
+          "status": "Official"
+        },
+        {
+          "releaseId": "74b2eb92-a862-4fd4-a2f3-5c8f23a98b60",
+          "title": "Forever",
+          "date": "2003",
+          "datePrecision": "year",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": "SE",
+          "status": "Official"
+        },
+        {
+          "releaseId": "c8924908-73f8-4557-b8db-429defe04c5d",
+          "title": "The Best of Thelonious Monk",
+          "date": "2004-08-31",
+          "datePrecision": "day",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": "US",
+          "status": "Official"
+        },
+        {
+          "releaseId": "12c58510-f146-4bbc-bcd3-6aa582385937",
+          "title": "The Thelonious Monk Story",
+          "date": "2005",
+          "datePrecision": "year",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": "DE",
+          "status": "Official"
+        },
+        {
+          "releaseId": "cf71750e-c7c7-3099-b584-4e98ad270831",
+          "title": "Thelonious Himself",
+          "date": "2006-07-26",
+          "datePrecision": "day",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": "JP",
+          "status": "Official"
+        },
+        {
+          "releaseId": "57fe549d-ccb0-49dd-9f76-a4176e3933dd",
+          "title": "Thelonious Himself",
+          "date": "2006-09-27",
+          "datePrecision": "day",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": "JP",
+          "status": "Official"
+        },
+        {
+          "releaseId": "d236be80-8462-45fe-9ebf-4f5a7f4ece46",
+          "title": "Hard Bop 101",
+          "date": "2007-02-21",
+          "datePrecision": "day",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": "JP",
+          "status": "Official"
+        },
+        {
+          "releaseId": "81b0c725-7a17-4a81-aae5-dbe01a0d6c6e",
+          "title": "Thelonious Himself",
+          "date": "2008-09-16",
+          "datePrecision": "day",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": "XE",
+          "status": "Official"
+        },
+        {
+          "releaseId": "d0867913-1a6c-4efd-8319-33716b2503e8",
+          "title": "The Very Best of Jazz",
+          "date": "2008",
+          "datePrecision": "year",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": null,
+          "status": "Official"
+        },
+        {
+          "releaseId": "342cfe82-a443-4bc4-8c2d-ce2f2ae85178",
+          "title": "L’Histoire du piano jazz",
+          "date": "2009-11-13",
+          "datePrecision": "day",
+          "releaseGroupId": null,
+          "releaseGroupFirstReleaseDate": null,
+          "country": "IT",
+          "status": "Official"
+        }
+      ],
+      "identifiers": {
+        "musicbrainz": "358664a4-6146-4fc3-b358-918c95e14a60"
+      },
+      "sources": [
+        {
+          "source": "MetaBrainz MusicBrainz Canonical Data",
+          "sourceId": "358664a4-6146-4fc3-b358-918c95e14a60",
+          "url": "https://musicbrainz.org/recording/358664a4-6146-4fc3-b358-918c95e14a60",
+          "note": "Recording candidate discovered from the canonical MusicBrainz dataset index; canonical selection is a matching aid, not proof that alternate takes or live performances are equivalent."
+        },
+        {
+          "source": "MusicBrainz JSON web service",
+          "sourceId": "358664a4-6146-4fc3-b358-918c95e14a60",
+          "url": "https://musicbrainz.org/recording/358664a4-6146-4fc3-b358-918c95e14a60",
+          "note": "Recording-level credits, relationships and release references. Artist-credit is not assumed to be complete session personnel."
+        }
+      ],
+      "reviewStatus": "unreviewed",
+      "spotify": {
+        "status": "matched",
+        "trackId": "2htMdubDVnUps8bY9Ccwtv",
+        "source": "MetaBrainz spotify-id-from-mbid"
+      },
+      "canonicalLookup": {
+        "score": 20219.0,
+        "candidateCount": 1,
+        "source": "MetaBrainz MusicBrainz Canonical Data"
+      }
     }
   ],
   "people": [
@@ -14752,6 +15493,22 @@
       "disambiguation": "",
       "identifiers": {
         "musicbrainz": "e113c220-87a8-4aa3-9edb-f52578084d65"
+      }
+    },
+    {
+      "id": "2956e70b-3644-4ec6-a95a-14e6a1dda090",
+      "name": "Orrin Keepnews",
+      "aliases": [],
+      "identifiers": {
+        "musicbrainz": "2956e70b-3644-4ec6-a95a-14e6a1dda090"
+      }
+    },
+    {
+      "id": "e877f562-4ff2-4585-9868-4da7ad112680",
+      "name": "Jack Higgins",
+      "aliases": [],
+      "identifiers": {
+        "musicbrainz": "e877f562-4ff2-4585-9868-4da7ad112680"
       }
     }
   ]
