@@ -85,6 +85,13 @@ def get_artist_detail(session, mbid):
     return artist_cache[mbid]
 
 
+def get_work_detail(session, mbid):
+    return request_json(
+        session, f"{API}/work/{mbid}",
+        {"fmt": "json", "inc": "artist-rels"},
+    )
+
+
 def artist_credit_rows(row, session):
     credits = []
     for credit in row.get("artist-credit", []):
@@ -162,20 +169,54 @@ def main():
                     })
 
                 work_relationships = []
+                person_relationships = []
+                work_credit_candidates = []
                 for relation in merged.get("relations", []):
-                    if relation.get("type") == "performance":
-                        continue
-                    target = relation.get("work") or relation.get("artist") or {}
-                    work_relationships.append({
-                        "type": relation.get("type"),
-                        "targetType": "work" if relation.get("work") else ("artist" if relation.get("artist") else "other"),
-                        "targetId": target.get("id"),
-                        "targetName": target.get("title") or target.get("name"),
-                        "attributes": relation.get("attributes", []),
-                        "direction": relation.get("direction"),
-                        "source": "MusicBrainz recording relationship",
-                        "status": "candidate_credit_not_curated",
-                    })
+                    if relation.get("work"):
+                        target = relation["work"]
+                        work_relationships.append({
+                            "type": relation.get("type"),
+                            "targetId": target.get("id"),
+                            "targetName": target.get("title"),
+                            "attributes": relation.get("attributes", []),
+                            "direction": relation.get("direction"),
+                            "source": "MusicBrainz recording relationship",
+                            "status": "candidate_work_link_not_curated",
+                        })
+                        work_id = target.get("id")
+                        if work_id:
+                            try:
+                                work = get_work_detail(session, work_id)
+                                for work_relation in work.get("relations", []):
+                                    person = work_relation.get("artist") or {}
+                                    if person.get("id"):
+                                        work_credit_candidates.append({
+                                            "workMusicBrainzId": work_id,
+                                            "workTitle": work.get("title"),
+                                            "musicbrainzArtistId": person.get("id"),
+                                            "personName": person.get("name"),
+                                            "relationshipType": work_relation.get("type"),
+                                            "attributes": work_relation.get("attributes", []),
+                                            "source": "MusicBrainz work artist relationship",
+                                            "status": "candidate_composer_lyricist_role_requires_review",
+                                        })
+                            except requests.RequestException as exc:
+                                work_credit_candidates.append({
+                                    "workMusicBrainzId": work_id,
+                                    "lookupError": str(exc),
+                                    "status": "work_lookup_error",
+                                })
+                    elif relation.get("artist"):
+                        person = relation["artist"]
+                        person_relationships.append({
+                            "musicbrainzArtistId": person.get("id"),
+                            "personName": person.get("name"),
+                            "relationshipType": relation.get("type"),
+                            "attributes": relation.get("attributes", []),
+                            "direction": relation.get("direction"),
+                            "source": "MusicBrainz recording artist relationship",
+                            "status": "candidate_personnel_credit_requires_review",
+                        })
 
                 disambiguation = merged.get("disambiguation")
                 records[mbid] = {
@@ -190,6 +231,8 @@ def main():
                     "lengthMs": merged.get("length"),
                     "artistCredits": credits,
                     "workRelationshipCandidates": work_relationships,
+                    "recordingPersonRelationshipCandidates": person_relationships,
+                    "workCreditCandidates": work_credit_candidates,
                     "musicbrainzFirstReleaseDate": merged.get("first-release-date"),
                     "recordingDate": {
                         "value": None,
@@ -209,7 +252,8 @@ def main():
                     "limitations": [
                         "Artist credits are not a complete session-musician or instrument-credit list.",
                         "Artist life-span dates are source-supplied biographical data, not independently verified here.",
-                        "Recording relationship candidates require role/work review; they are not automatically composer or lyricist credits.",
+                        "Recording artist relationships are candidates, not automatically complete session personnel or instrument credits.",
+                        "Work artist relationships are candidates; composer/lyricist roles must be checked before being treated as definitive.",
                         "First release date is not the recording date.",
                         "Release editions and reissues do not independently establish the earliest historical release.",
                         "Search results are a small discovery sample, not a comprehensive jazz dataset.",
