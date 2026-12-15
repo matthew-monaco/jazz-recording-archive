@@ -1,0 +1,29 @@
+name: Build MusicBrainz pilot dataset
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  import-pilot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install importer dependency
+        run: python -m pip install requests
+      - name: Fetch small MusicBrainz recording sample
+        run: python scripts/import_musicbrainz_pilot.py
+      - name: Upload pilot dataset for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: musicbrainz-recording-pilot
+          path: artifacts/musicbrainz-pilot.json
+          if-no-files-found: error
+          retention-days: 14
