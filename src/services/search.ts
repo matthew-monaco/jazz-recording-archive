@@ -1,6 +1,7 @@
 import type { Recording, Person } from '../types/recording'
 export interface SearchFilters {
-  text: string; allPersonIds: string[]; anyPersonIds: string[]; excludedPersonIds: string[]
+  songTitle: string; composer: string; lyricist: string
+  allPersonIds: string[]; anyPersonIds: string[]; excludedPersonIds: string[]
   instrument: string; genre: string; recordingFrom: number | null; recordingTo: number | null
 }
 function yearOf(value: string | null | undefined): number | null {
@@ -10,7 +11,9 @@ function yearOf(value: string | null | undefined): number | null {
 }
 export function filterRecordings(recordings: Recording[], people: Person[], f: SearchFilters): Recording[] {
   const peopleById = new Map(people.map(p => [p.id, p]))
-  const q = f.text.trim().toLocaleLowerCase()
+  const titleQuery = f.songTitle.trim().toLocaleLowerCase()
+  const composerQuery = f.composer.trim().toLocaleLowerCase()
+  const lyricistQuery = f.lyricist.trim().toLocaleLowerCase()
   return recordings.filter(r => {
     const credited = new Set(r.credits.map(c => c.personId))
     if (!f.allPersonIds.every(id => credited.has(id))) return false
@@ -21,14 +24,19 @@ export function filterRecordings(recordings: Recording[], people: Person[], f: S
     const year = yearOf(r.recordingDate.start)
     if (f.recordingFrom !== null && (year === null || year < f.recordingFrom)) return false
     if (f.recordingTo !== null && (year === null || year > f.recordingTo)) return false
-    if (q) {
-      const peopleText = r.credits.map(c => {
+    if (titleQuery && !r.title.toLocaleLowerCase().includes(titleQuery)) return false
+    const roleText = (role: string) => role.toLocaleLowerCase().replace(/_/g, ' ')
+    const creditMatches = (query: string, roles: string[]) => {
+      if (!query) return true
+      return r.credits.some(c => {
+        if (!roles.some(role => roleText(c.role).includes(role))) return false
         const p = peopleById.get(c.personId)
-        return [p?.name, ...(p?.aliases ?? []), c.creditedAs, c.role, c.workTitle, ...c.instruments].filter(Boolean).join(' ')
-      }).join(' ')
-      const haystack = [r.title, r.disambiguation ?? '', peopleText, ...r.genres, ...r.styles, ...r.works.map(w => w.title), ...r.releases.map(x => x.title)].join(' ').toLocaleLowerCase()
-      if (!haystack.includes(q)) return false
+        const text = [p?.name, ...(p?.aliases ?? []), c.creditedAs, c.workTitle].filter(Boolean).join(' ').toLocaleLowerCase()
+        return text.includes(query)
+      }) || r.works.some(w => w.title.toLocaleLowerCase().includes(query) && r.credits.some(c => roles.some(role => roleText(c.role).includes(role)) && c.workTitle?.toLocaleLowerCase() === w.title.toLocaleLowerCase()))
     }
+    if (!creditMatches(composerQuery, ['composer'])) return false
+    if (!creditMatches(lyricistQuery, ['lyricist'])) return false
     return true
   })
 }
