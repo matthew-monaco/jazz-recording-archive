@@ -2,6 +2,10 @@ name: Import saved Spotify matches for the twenty archive recordings
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/match-archive-spotify.yml'
+      - 'scripts/match_archive_spotify.py'
 
 permissions:
   contents: write
