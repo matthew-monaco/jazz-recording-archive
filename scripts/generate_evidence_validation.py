@@ -207,7 +207,7 @@ def spotify_fuzzy_candidates(recording, spotify_items, query=None):
         tok = len(aa & bb) / len(aa | bb) if aa and bb else 0.0
         return max(seq, tok)
     ranked = []
-    for item in response.json().get("tracks", {}).get("items", []):
+    for item in items:
         ts = sim(base, item.get("name", ""))
         names = [x.get("name", "") for x in item.get("artists", [])]
         ars = max((sim(artist, x) for x in names), default=0.0)
