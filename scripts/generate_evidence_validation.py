@@ -71,6 +71,46 @@ def get_json(session, url, params=None, *, mb=False, timeout=60, attempts=5):
 def norm(value):
     return re.sub(r"[^a-z0-9]+", " ", (value or "").casefold()).strip()
 
+def spotify_search_title(title):
+    base = re.sub(r"\s*[[(].*?[\)\]]\s*", " ", title or "")
+    base = re.sub(r"\b(remaster(?:ed)?|mono|stereo|live|take\s*\d+|alternate take|edit|version)\b", " ", base, flags=re.I)
+    return re.sub(r"\s+", " ", base).strip() or (title or "")
+
+
+def spotify_search_items(session, token, recording):
+    """Make one rate-limit-aware Spotify search per recording for both match modes."""
+    title = recording.get("title") or ""
+    credits = [c.get("name") for c in recording.get("artistCredits", []) if c.get("name")]
+    if not title or not credits:
+        return [], None, "missing_title_or_artist_credit"
+    base = spotify_search_title(title)
+    query = f'track:"{base}" artist:"{credits[0]}"'
+    for attempt in range(6):
+        response = session.get(
+            "https://api.spotify.com/v1/search",
+            params={"q": query, "type": "track", "limit": 20, "market": "US"},
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=30,
+        )
+        if response.status_code == 429:
+            retry_after = response.headers.get("Retry-After")
+            try:
+                delay = max(float(retry_after), 1.0) if retry_after else min(5 * (2 ** attempt), 120)
+            except ValueError:
+                delay = min(5 * (2 ** attempt), 120)
+            print(f"  Spotify rate limited; waiting {delay:g}s (retry {attempt + 1}/6)", flush=True)
+            if attempt == 5:
+                return None, query, "rate_limited_after_retries"
+            time.sleep(delay)
+            continue
+        if response.status_code in (500, 502, 503, 504) and attempt < 5:
+            time.sleep(min(2 ** attempt, 30))
+            continue
+        response.raise_for_status()
+        return response.json().get("tracks", {}).get("items", []), query, None
+    return None, query, "spotify_search_retries_exhausted"
+
+
 def spotify_access_token(session):
     client_id = os.environ.get("SPOTIFY_CLIENT_ID")
     client_secret = os.environ.get("SPOTIFY_CLIENT_SECRET")
@@ -92,7 +132,7 @@ def spotify_access_token(session):
     return token
 
 
-def spotify_track_candidate(session, token, recording):
+def spotify_track_candidate(recording, spotify_items):
     title = recording.get("title") or ""
     credits = [c.get("name") for c in recording.get("artistCredits", []) if c.get("name")]
     if not title or not credits:
@@ -102,35 +142,7 @@ def spotify_track_candidate(session, token, recording):
             "spotifyCheckedAt": now(),
         }
 
-    # Search using the recording title and credited artist names. Spotify's
-    # returned catalogue metadata is evaluated in memory; only the selected
-    # track ID and minimal match outcome are retained in the archive artifact.
-    query = f'track:"{title}" artist:"{credits[0]}"'
-    response = None
-    for attempt in range(3):
-        response = session.get(
-            "https://api.spotify.com/v1/search",
-            params={"q": query, "type": "track", "limit": 10, "market": "US"},
-            headers={"Authorization": f"Bearer {token}"},
-            timeout=20,
-        )
-        if response.status_code == 429:
-            retry_after = response.headers.get("Retry-After", "2")
-            try:
-                delay = min(max(float(retry_after), 1), 30)
-            except ValueError:
-                delay = 2
-            if attempt == 2:
-                response.raise_for_status()
-            time.sleep(delay)
-            continue
-        if response.status_code in (500, 502, 503, 504) and attempt < 2:
-            time.sleep(2 ** attempt)
-            continue
-        response.raise_for_status()
-        break
-
-    items = response.json().get("tracks", {}).get("items", [])
+    items = spotify_items or []
     wanted_title = norm(title)
     wanted_artists = {norm(x) for x in credits}
     matches = []
@@ -178,30 +190,15 @@ def spotify_track_candidate(session, token, recording):
     }
 
 
-def spotify_fuzzy_candidates(session, token, recording):
+def spotify_fuzzy_candidates(recording, spotify_items, query=None):
     """Rank loose Spotify candidates; never confirm them automatically."""
     title = recording.get("title") or ""
     credits = [c.get("name") for c in recording.get("artistCredits", []) if c.get("name")]
     if not title or not credits:
         return {"status": "not_searchable", "candidates": []}
-    base = re.sub(r"\s*[[(].*?[)\]]\s*", " ", title)
-    base = re.sub(r"\b(remaster(?:ed)?|mono|stereo|live|take\s*\d+|alternate take|edit|version)\b", " ", base, flags=re.I)
-    base = re.sub(r"\s+", " ", base).strip() or title
+    base = spotify_search_title(title)
     artist = credits[0]
-    query = f'track:"{base}" artist:"{artist}"'
-    response = None
-    for attempt in range(3):
-        response = session.get("https://api.spotify.com/v1/search", params={"q": query, "type": "track", "limit": 20, "market": "US"}, headers={"Authorization": f"Bearer {token}"}, timeout=20)
-        if response.status_code == 429:
-            delay = min(max(float(response.headers.get("Retry-After", "2")), 1), 30)
-            if attempt == 2: response.raise_for_status()
-            time.sleep(delay)
-            continue
-        if response.status_code in (500, 502, 503, 504) and attempt < 2:
-            time.sleep(2 ** attempt)
-            continue
-        response.raise_for_status()
-        break
+    items = spotify_items or []
     def sim(a, b):
         a, b = norm(a), norm(b)
         if not a or not b: return 0.0
@@ -456,10 +453,25 @@ def main():
     spotify_token = spotify_access_token(session)
     print(f"Searching Spotify for {len(records)} recordings", flush=True)
     for index, record in enumerate(records.values(), start=1):
-        record.update(spotify_track_candidate(session, spotify_token, record))
-        record["spotifyFuzzyExperiment"] = spotify_fuzzy_candidates(session, spotify_token, record)
-        if index % 10 == 0 or index == len(records):
-            print(f"  Spotify strict + fuzzy lookup {index}/{len(records)}", flush=True)
+        spotify_items, spotify_query, spotify_error = spotify_search_items(session, spotify_token, record)
+        if spotify_error:
+            record.update({
+                "spotifyTrackId": None,
+                "spotifyStatus": "lookup_error",
+                "spotifyReason": spotify_error,
+                "spotifyCheckedAt": now(),
+            })
+            record["spotifyFuzzyExperiment"] = {
+                "status": "lookup_error",
+                "query": spotify_query,
+                "candidates": [],
+                "reason": spotify_error,
+            }
+        else:
+            record.update(spotify_track_candidate(record, spotify_items))
+            record["spotifyFuzzyExperiment"] = spotify_fuzzy_candidates(record, spotify_items, spotify_query)
+        if index % 5 == 0 or index == len(records):
+            print(f"  Spotify combined strict + fuzzy lookup {index}/{len(records)}", flush=True)
 
     # LOC search can be slow or rate-limited. Probe only eight evenly spread
     # recordings, with a 20-second timeout and one retry, so this validation
@@ -530,6 +542,7 @@ def main():
             "earliestHistoricalReleaseVerifiedCount": 0,
             "spotifyTrackIdsFound": sum(r.get("spotifyStatus") == "found" for r in records.values()),
             "spotifyNotFound": sum(r.get("spotifyStatus") == "not_found_on_spotify" for r in records.values()),
+            "spotifyLookupErrors": sum(r.get("spotifyStatus") == "lookup_error" for r in records.values()),
             "spotifyFuzzyRecordsWithCandidates": sum(r.get("spotifyFuzzyExperiment", {}).get("status") == "candidates_found" for r in records.values()),
             "spotifyFuzzyCandidateCount": sum(len(r.get("spotifyFuzzyExperiment", {}).get("candidates", [])) for r in records.values()),
             "automaticExternalFactPromotions": 0,
