@@ -1,6 +1,6 @@
 import type { Recording, Person } from '../types/recording'
 export interface SearchFilters {
-  songTitle: string; composer: string; lyricist: string
+  songTitle: string; composer: string; lyricist: string; performer: string
   allPersonIds: string[]; anyPersonIds: string[]; excludedPersonIds: string[]
   instrument: string; genre: string; recordingFrom: number | null; recordingTo: number | null
 }
@@ -14,12 +14,23 @@ export function filterRecordings(recordings: Recording[], people: Person[], f: S
   const titleQuery = f.songTitle.trim().toLocaleLowerCase()
   const composerQuery = f.composer.trim().toLocaleLowerCase()
   const lyricistQuery = f.lyricist.trim().toLocaleLowerCase()
+  const performerQuery = f.performer.trim().toLocaleLowerCase()
   return recordings.filter(r => {
     const credited = new Set(r.credits.map(c => c.personId))
     if (!f.allPersonIds.every(id => credited.has(id))) return false
     if (f.anyPersonIds.length && !f.anyPersonIds.some(id => credited.has(id))) return false
     if (f.excludedPersonIds.some(id => credited.has(id))) return false
     if (f.instrument && !r.credits.some(c => c.instruments.some(i => i.toLocaleLowerCase() === f.instrument.toLocaleLowerCase()))) return false
+    if (performerQuery) {
+      const performerRoles = ['artist_credit', 'instrument', 'vocal', 'performer', 'recording']
+      const performerMatch = r.credits.some(c => {
+        if (!performerRoles.includes(c.role.toLocaleLowerCase())) return false
+        const p = peopleById.get(c.personId)
+        return [p?.name, ...(p?.aliases ?? []), c.creditedAs]
+          .filter(Boolean).some(value => value!.toLocaleLowerCase().includes(performerQuery))
+      })
+      if (!performerMatch) return false
+    }
     if (f.genre && ![...r.genres, ...r.styles].some(g => g.toLocaleLowerCase() === f.genre.toLocaleLowerCase())) return false
     const year = yearOf(r.recordingDate.start)
     if (f.recordingFrom !== null && (year === null || year < f.recordingFrom)) return false
