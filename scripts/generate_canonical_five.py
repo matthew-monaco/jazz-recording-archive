@@ -5,6 +5,7 @@ Discovery scans the official compressed canonical CSV dump once, rather than
 calling a failing online lookup service or searching MusicBrainz per recording.
 A small number of MBID-based lookups then enrich the selected recordings.
 """
+import argparse
 import csv
 import io
 import json
@@ -76,13 +77,8 @@ def request_json(session, method, url, *, json_body=None, params=None, mb_rate_l
     raise RuntimeError(f"Request failed: {url}")
 
 
-def canonical_batch_lookup(session):
-    """Download and stream-scan the official canonical CSV dump.
-
-    The canonical dump is a 23M-row CSV inside a zstd tar archive. We never
-    load the archive or CSV into memory: only rows matching the five exact
-    artist/title pairs are retained.
-    """
+def download_canonical_dump(session, output_path):
+    """Download the latest official snapshot to a reusable file."""
     print("Finding the latest official canonical dump", flush=True)
     index_response = session.get(CANONICAL_INDEX, timeout=60)
     index_response.raise_for_status()
@@ -92,76 +88,70 @@ def canonical_batch_lookup(session):
     folder, stamp = max(folders, key=lambda item: item[1])
     dump_url = CANONICAL_INDEX + folder + folder.rstrip("/") + ".tar.zst"
     print(f"Downloading canonical snapshot {stamp}: {dump_url}", flush=True)
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with session.get(dump_url, stream=True, timeout=(30, 180)) as response:
+        response.raise_for_status()
+        total = int(response.headers.get("Content-Length", "0") or 0)
+        downloaded = 0
+        with output_path.open("wb") as target:
+            for chunk in response.iter_content(chunk_size=1024 * 1024):
+                if chunk:
+                    target.write(chunk)
+                    downloaded += len(chunk)
+                    if downloaded % (100 * 1024 * 1024) < 1024 * 1024:
+                        print(f"  downloaded {downloaded / (1024**3):.2f} GiB" + (f" / {total / (1024**3):.2f} GiB" if total else ""), flush=True)
+    print(f"Saved canonical snapshot to {output_path} ({output_path.stat().st_size:,} bytes)", flush=True)
 
+
+def canonical_batch_lookup(session, archive_path):
+    """Stream-scan a previously downloaded canonical snapshot."""
     targets = {(norm(title), norm(artist)): (title, artist) for title, artist in TARGETS}
     matches = {key: [] for key in targets}
-    with tempfile.NamedTemporaryFile(prefix="mb-canonical-", suffix=".tar.zst", delete=False) as tmp:
-        dump_path = Path(tmp.name)
-        try:
-            with session.get(dump_url, stream=True, timeout=(30, 180)) as response:
-                response.raise_for_status()
-                total = int(response.headers.get("Content-Length", "0") or 0)
-                downloaded = 0
-                for chunk in response.iter_content(chunk_size=1024 * 1024):
-                    if chunk:
-                        tmp.write(chunk)
-                        downloaded += len(chunk)
-                        if downloaded % (100 * 1024 * 1024) < 1024 * 1024:
-                            print(f"  downloaded {downloaded / (1024**3):.2f} GiB" + (f" / {total / (1024**3):.2f} GiB" if total else ""), flush=True)
-        except Exception:
-            dump_path.unlink(missing_ok=True)
-            raise
-
-    try:
-        print("Scanning canonical CSV stream for the five exact title/artist pairs", flush=True)
-        with dump_path.open("rb") as compressed:
-            reader = zstandard.ZstdDecompressor().stream_reader(compressed)
-            with tarfile.open(fileobj=reader, mode="r|") as archive:
-                found_csv = False
-                for member in archive:
-                    if not member.isfile() or not member.name.endswith("canonical_musicbrainz_data.csv"):
-                        continue
-                    found_csv = True
-                    source = archive.extractfile(member)
-                    if source is None:
-                        raise RuntimeError("Could not read canonical CSV member from dump")
-                    class NonSeekableReader(io.RawIOBase):
-                        def readable(self):
-                            return True
-
-                        def readinto(self, buffer):
-                            chunk = source.read(len(buffer))
-                            if not chunk:
-                                return 0
-                            buffer[:len(chunk)] = chunk
-                            return len(chunk)
-
-                    # tarfile's streaming member reader delegates seekable()
-                    # to its internal stream, which does not implement it.
-                    # Wrap it in a normal non-seekable RawIOBase for TextIOWrapper.
-                    buffered_source = io.BufferedReader(NonSeekableReader())
-                    text_stream = io.TextIOWrapper(buffered_source, encoding="utf-8", newline="")
-                    rows_seen = 0
-                    for row in csv.DictReader(text_stream):
-                        rows_seen += 1
-                        key = (norm(row.get("recording_name")), norm(row.get("artist_credit_name")))
-                        if key in matches:
-                            matches[key].append(row)
-                        if rows_seen % 2_000_000 == 0:
-                            found = sum(bool(v) for v in matches.values())
-                            print(f"  scanned {rows_seen:,} canonical rows; matched {found}/{len(TARGETS)} targets", flush=True)
-                    print(f"Scanned {rows_seen:,} rows from {member.name}", flush=True)
-                    break
-                if not found_csv:
-                    raise RuntimeError("canonical_musicbrainz_data.csv was not present in the downloaded archive")
-    finally:
-        dump_path.unlink(missing_ok=True)
+    archive_path = Path(archive_path)
+    if not archive_path.is_file():
+        raise FileNotFoundError(f"Canonical snapshot artifact not found: {archive_path}")
+    print(f"Scanning saved canonical snapshot {archive_path}", flush=True)
+    with archive_path.open("rb") as compressed:
+        reader = zstandard.ZstdDecompressor().stream_reader(compressed)
+        with tarfile.open(fileobj=reader, mode="r|") as archive:
+            found_csv = False
+            for member in archive:
+                if not member.isfile() or not member.name.endswith("canonical_musicbrainz_data.csv"):
+                    continue
+                found_csv = True
+                source = archive.extractfile(member)
+                if source is None:
+                    raise RuntimeError("Could not read canonical CSV member from dump")
+                class NonSeekableReader(io.RawIOBase):
+                    def readable(self):
+                        return True
+                    def readinto(self, buffer):
+                        chunk = source.read(len(buffer))
+                        if not chunk:
+                            return 0
+                        buffer[:len(chunk)] = chunk
+                        return len(chunk)
+                buffered_source = io.BufferedReader(NonSeekableReader())
+                text_stream = io.TextIOWrapper(buffered_source, encoding="utf-8", newline="")
+                rows_seen = 0
+                for row in csv.DictReader(text_stream):
+                    rows_seen += 1
+                    key = (norm(row.get("recording_name")), norm(row.get("artist_credit_name")))
+                    if key in matches:
+                        matches[key].append(row)
+                    if rows_seen % 2000000 == 0:
+                        found = sum(bool(v) for v in matches.values())
+                        print(f"  scanned {rows_seen:,} canonical rows; matched {found}/{len(TARGETS)} targets", flush=True)
+                print(f"Scanned {rows_seen:,} rows from {member.name}", flush=True)
+                break
+            if not found_csv:
+                raise RuntimeError("canonical_musicbrainz_data.csv was not present in the downloaded archive")
 
     selected = []
     for key, (title, artist) in targets.items():
-        rows = matches[key]
         by_id = {}
-        for row in rows:
+        for row in matches[key]:
             rid = row.get("recording_mbid")
             if not rid:
                 continue
@@ -180,7 +170,7 @@ def canonical_batch_lookup(session):
         chosen["_requested_title"] = title
         chosen["_requested_artist"] = artist
         if len(by_id) > 1:
-            print(f"  REVIEW: {title} / {artist} has {len(by_id)} distinct recording IDs; highest-scored retained as unreviewed candidate", flush=True)
+            print(f"REVIEW: {title} / {artist} has {len(by_id)} distinct recording IDs; highest-scored retained as unreviewed candidate", flush=True)
         selected.append(chosen)
     if len({x.get("recording_mbid") for x in selected}) != len(TARGETS):
         raise RuntimeError("Canonical dump did not resolve five distinct recording MBIDs")
@@ -228,14 +218,22 @@ def person_entry(persons, artist):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--download-only', action='store_true')
+    parser.add_argument('--snapshot', default='canonical-snapshot.tar.zst')
+    args = parser.parse_args()
     session = requests.Session()
     session.headers.update({"User-Agent": UA, "Accept": "application/json"})
+    if args.download_only:
+        download_canonical_dump(session, args.snapshot)
+        return
+
     archive_path = Path("src/data/archive.json")
     archive = json.loads(archive_path.read_text(encoding="utf-8"))
     people = {p["id"]: p for p in archive.get("people", [])}
     recordings = {r["id"]: r for r in archive.get("recordings", [])}
 
-    canonical_rows = canonical_batch_lookup(session)
+    canonical_rows = canonical_batch_lookup(session, args.snapshot)
     generated = []
     for row in canonical_rows:
         mbid = row.get("recording_mbid") or row.get("recording_id")
