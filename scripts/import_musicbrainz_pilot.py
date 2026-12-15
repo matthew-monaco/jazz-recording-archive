@@ -69,7 +69,7 @@ def get_recordings(session, artist):
 def get_recording_detail(session, mbid):
     return request_json(
         session, f"{API}/recording/{mbid}",
-        {"fmt": "json", "inc": "artists+artist-credits+releases+work-rels"},
+        {"fmt": "json", "inc": "artists+artist-credits+releases+work-rels+artist-rels"},
     )
 
 
