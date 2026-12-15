@@ -19,8 +19,10 @@ and add its credentials to this GitHub repository as Actions secrets named
 `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET` (Settings → Secrets and variables
 → Actions → New repository secret). The workflow uses Spotify's Client Credentials
 flow for public catalogue search; the client secret stays in GitHub Actions and is
-never sent to the website. Spotify API failures stop the run rather than being
-misreported as tracks not found.
+never sent to the website. Strict and fuzzy matching share one Spotify search per
+recording. The script respects Spotify's Retry-After response on rate limits; if a
+persistent 429 remains, it records a lookup error and skips further Spotify calls
+rather than misreporting unavailable lookups as tracks not found.
 
 The workflow is manual only. It does not write to the live website, modify
 `src/data/archive.json`, or commit generated data.
@@ -37,8 +39,8 @@ The workflow is manual only. It does not write to the live website, modify
   Birth/death dates are retained as person candidates, not automatically verified facts.
 - Searches the Library of Congress catalogue for each recording title and credited artist.
   Search hits are candidates only; they are not automatically linked to a recording or take.
-- Searches Spotify for each sampled recording during generation and stores either a strict Spotify track ID or an explicit `not_found_on_spotify` status. The strict match requires an exact normalized title and at least one exact credited-artist name; where MusicBrainz duration is available, Spotify duration must be within 10 seconds.
-- Runs a separate fuzzy-match experiment for every recording. It strips common title annotations, searches with the primary credited artist, and ranks up to five candidates by normalized title and artist similarity. Candidate track IDs and scores are stored separately and are never promoted to confirmed matches; human review is required.
+- Makes one rate-limit-aware Spotify search per sampled recording, shared by strict and fuzzy matching. Strict matches require an exact normalized title and at least one exact credited-artist name; where MusicBrainz duration is available, Spotify duration must be within 10 seconds. A genuine no-match is distinguished from a lookup error.
+- Runs the fuzzy-match experiment against the same search results. It strips common title annotations and ranks up to five candidates by normalized title and artist similarity. Candidate track IDs and scores are stored separately and are never promoted to confirmed matches; human review is required.
 - Records source roles, licence cautions, errors, limitations and review states.
 
 ## Source policy in this first version
