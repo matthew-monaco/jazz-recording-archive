@@ -463,7 +463,6 @@ def main():
         try:
             summary, selection = choose_recording(mb, title, artist, old_mbid)
             recording = extract_recording(mb, summary)
-            recording["_people"].pop  # keep the dict intact until merged
             for mbid, person in recording.pop("_people").items():
                 all_people[mbid] = person
             recording["canonicalLookup"] = {
@@ -504,8 +503,6 @@ def main():
     for person in people:
         person.pop("disambiguation", None) if not person.get("disambiguation") else None
     for recording in built:
-        recording["generatedAt"] = utcnow()
-        recording.pop("_people", None)
     archive["generatedAt"] = utcnow()
     archive["sourceDataset"] = "jazz-search-style-musicbrainz-recording-release-crawl"
     archive["recordings"] = built
