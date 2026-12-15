@@ -1,0 +1,56 @@
+name: Publish MusicBrainz dataset to website
+
+on:
+  workflow_dispatch:
+    inputs:
+      artifact_name:
+        description: "Existing Actions artifact to import"
+        required: true
+        default: "musicbrainz-recording-pilot"
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish-dataset:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Find most recent matching artifact
+        id: artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ARTIFACT_NAME: ${{ inputs.artifact_name }}
+        run: |
+          RUN_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --paginate --jq "[.artifacts[] | select(.name == \"$ARTIFACT_NAME\" and .expired == false)] | sort_by(.created_at) | last | .workflow_run.id")
+          if [ -z "$RUN_ID" ] || [ "$RUN_ID" = "null" ]; then
+            echo "No unexpired artifact named $ARTIFACT_NAME was found." >&2
+            exit 1
+          fi
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "Using artifact $ARTIFACT_NAME from run $RUN_ID"
+      - name: Download selected artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ARTIFACT_NAME: ${{ inputs.artifact_name }}
+          RUN_ID: ${{ steps.artifact.outputs.run_id }}
+        run: gh run download "$RUN_ID" --name "$ARTIFACT_NAME" --dir /tmp/musicbrainz-input
+      - name: Convert to website archive schema
+        run: |
+          INPUT=$(find /tmp/musicbrainz-input -type f -name '*.json' -print -quit)
+          test -n "$INPUT"
+          python scripts/convert_musicbrainz_to_archive.py "$INPUT"
+      - name: Commit refreshed website dataset
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/data/archive.json
+          if git diff --cached --quiet; then
+            echo "Dataset unchanged; nothing to commit."
+            exit 0
+          fi
+          git commit -m "Import MusicBrainz pilot data into website"
+          git push
