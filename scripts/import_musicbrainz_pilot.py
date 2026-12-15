@@ -88,10 +88,13 @@ def get_artist_detail(session, mbid):
 
 def get_work_detail(session, mbid):
     if mbid not in work_cache:
-        work_cache[mbid] = request_json(
-            session, f"{API}/work/{mbid}",
-            {"fmt": "json", "inc": "artist-rels"},
-        )
+        try:
+            work_cache[mbid] = request_json(
+                session, f"{API}/work/{mbid}",
+                {"fmt": "json", "inc": "artist-rels"},
+            )
+        except requests.RequestException as exc:
+            work_cache[mbid] = {"_lookupError": str(exc)}
     return work_cache[mbid]
 
 
@@ -108,6 +111,10 @@ def person_biography(session, mbid):
         "lifeSpanEnded": life.get("ended"),
         "biographyDateStatus": "source_supplied" if life.get("begin") or life.get("end") else "unknown",
         "personDisambiguation": detail.get("disambiguation"),
+        "personAliases": [
+            alias.get("name") for alias in detail.get("aliases", [])
+            if alias.get("name")
+        ],
         "artistLookupError": detail.get("_lookupError"),
     }
 
@@ -128,6 +135,7 @@ def grouped_personnel_candidates(rows):
                 "deathDate": row.get("deathDate"),
                 "biographyDateStatus": row.get("biographyDateStatus", "unknown"),
                 "personDisambiguation": row.get("personDisambiguation"),
+                "personAliases": row.get("personAliases", []),
                 "instrumentCandidates": [],
                 "otherRelationshipTypes": [],
                 "sourceRelationshipRows": [],
