@@ -1,64 +1,36 @@
 export type DatePrecision = 'day' | 'month' | 'year' | 'decade' | 'range' | 'unknown'
 export type DateStatus = 'documented' | 'estimated' | 'unknown'
 export type Confidence = 'high' | 'medium' | 'low' | 'unknown'
-
 export interface HistoricalDate {
-  display: string | null
-  start: string | null
-  end: string | null
-  precision: DatePrecision
-  status: DateStatus
-  confidence: Confidence
-  sourceIds: string[]
-  note?: string
+  display: string | null; start: string | null; end: string | null
+  precision: DatePrecision; status: DateStatus; confidence: Confidence
+  sourceIds: string[]; note?: string
 }
 export interface Person {
-  id: string
-  name: string
-  sortName?: string
-  aliases: string[]
-  birthDate?: HistoricalDate
-  deathDate?: HistoricalDate
-  nationality?: string[]
-  identifiers: { musicbrainz?: string; discogs?: string; wikidata?: string }
+  id: string; name: string; aliases: string[]
+  birthDate?: string | null; deathDate?: string | null; disambiguation?: string | null
+  identifiers: { musicbrainz?: string }
 }
 export interface RecordingCredit {
-  personId: string
-  role: 'performer' | 'composer' | 'lyricist' | 'conductor' | 'arranger' | 'other'
-  instruments: string[]
-  creditedAs?: string
-  note?: string
+  personId: string; role: string; instruments: string[]
+  creditedAs?: string; workTitle?: string; status?: 'source_credit' | 'candidate'; source?: string
 }
 export interface ReleaseReference {
-  releaseId: string
-  title: string
-  date?: HistoricalDate
-  country?: string
-  label?: string
-  catalogueNumber?: string
-  format?: string[]
-  isEarliestKnown: boolean
+  releaseId: string; title: string; date?: string | null; datePrecision?: DatePrecision
+  releaseGroupId?: string | null; releaseGroupFirstReleaseDate?: string | null
+  country?: string | null; status?: string | null
 }
 export interface Recording {
-  id: string
-  title: string
-  disambiguation?: string
-  durationMs?: number
-  recordingDate: HistoricalDate
+  id: string; title: string; disambiguation?: string; titleReviewFlags?: string[]
+  durationMs?: number; recordingDate: HistoricalDate
+  recordingDateCandidates: { value: string; precision: string; status: string; note?: string }[]
   earliestReleaseDate: HistoricalDate
-  credits: RecordingCredit[]
-  works: { id: string; title: string }[]
-  genres: string[]
-  styles: string[]
-  releases: ReleaseReference[]
-  identifiers: { musicbrainz?: string; discogsTrack?: string }
+  earliestReleaseCandidates: { date: string; releaseGroupId?: string; releaseGroupTitle?: string; status: string; source?: string }[]
+  credits: RecordingCredit[]; works: { id: string; title: string }[]
+  genres: string[]; styles: string[]; releases: ReleaseReference[]
+  identifiers: { musicbrainz?: string }
   sources: { source: string; sourceId: string; url?: string; note?: string }[]
   reviewStatus: 'unreviewed' | 'needs_review' | 'curated'
   spotify?: { status: 'not_checked' | 'matched' | 'ambiguous' | 'not_found'; trackId?: string }
 }
-export interface ArchiveData {
-  schemaVersion: number
-  generatedAt: string
-  recordings: Recording[]
-  people: Person[]
-}
+export interface ArchiveData { schemaVersion: number; generatedAt: string; sourceDataset?: string; recordings: Recording[]; people: Person[] }
