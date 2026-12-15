@@ -14,7 +14,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: jazz-search-style-pilot
+  group: jazz-search-style-discography-v2
   cancel-in-progress: false
 
 jobs:
