@@ -58,3 +58,20 @@ Each date stores display value, start/end when known, precision (`day`, `month`,
 5. Curate 5,000–10,000 recordings.
 6. Export JSON and test multi-person AND searches.
 7. Only then begin Spotify matching.
+
+
+## Cloud-based MusicBrainz pilot
+
+A small, manual GitHub Actions workflow creates a reviewable pilot artifact. It does not modify the live website or commit imported data automatically.
+
+1. Open Actions.
+2. Select Build MusicBrainz pilot dataset.
+3. Choose Run workflow and confirm.
+4. Open the completed run and download the musicbrainz-recording-pilot artifact.
+
+The pilot queries a small set of representative jazz artists, deduplicates by MusicBrainz recording MBID, and preserves source links. It intentionally does not claim that artist credits are complete session credits, that first-release dates are recording dates, or that a search sample is a comprehensive jazz dataset. Instrument, work-credit and biographical enrichment are subsequent steps.
+
+Person display convention for the website:
+- Deceased: Name (YYYY–YYYY)
+- Living: Name (YYYY-)
+- Unknown birth/death year: omit the unknown year; never invent it.
