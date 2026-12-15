@@ -117,7 +117,7 @@ export default function App() {
           {(r.spotify?.status === 'matched' && r.spotify.trackId) ? <>
             <button className="spotify-play" onClick={() => setSpotifyExpanded(old => old.includes(r.id) ? old.filter(x => x !== r.id) : [...old, r.id])}>{spotifyExpanded.includes(r.id) ? 'Hide Spotify player' : '▶ Play on Spotify'}</button>
             {spotifyExpanded.includes(r.id) && <iframe className="spotify-player" title={'Spotify player for ' + r.title} src={'https://open.spotify.com/embed/track/' + encodeURIComponent(r.spotify.trackId)} width="300" height="152" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" />}
-          </> : (r.spotify?.status === 'not_found' || r.spotify?.status === 'not_found_on_spotify') ? <span className="spotify-missing">Not found on Spotify</span> : (r.spotify?.status === 'lookup_error') ? <span className="spotify-error">Spotify lookup unavailable</span> : <span>Spotify not checked</span>}
+          </> : (r.spotify?.status === 'not_found' || r.spotify?.status === 'not_found_on_spotify') ? <span className="spotify-missing">Not found on Spotify</span> : (r.spotify?.status === 'ambiguous') ? <span className="spotify-error">Multiple Spotify matches — review needed</span> : (r.spotify?.status === 'lookup_error') ? <span className="spotify-error">Spotify lookup unavailable</span> : <span>Spotify not checked</span>}
         </div></article>
       })}
     </section>
