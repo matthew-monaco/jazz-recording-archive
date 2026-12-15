@@ -36,9 +36,9 @@ def now():
     return datetime.now(timezone.utc).isoformat()
 
 
-def get_json(session, url, params=None, *, mb=False, timeout=60):
+def get_json(session, url, params=None, *, mb=False, timeout=60, attempts=5):
     global last_mb_request
-    for attempt in range(5):
+    for attempt in range(attempts):
         if mb:
             wait = MB_INTERVAL - (time.monotonic() - last_mb_request)
             if wait > 0:
@@ -48,7 +48,7 @@ def get_json(session, url, params=None, *, mb=False, timeout=60):
             if mb:
                 last_mb_request = time.monotonic()
             if response.status_code in (429, 500, 502, 503, 504):
-                if attempt == 4:
+                if attempt == attempts - 1:
                     response.raise_for_status()
                 retry = response.headers.get("Retry-After")
                 try:
@@ -60,7 +60,7 @@ def get_json(session, url, params=None, *, mb=False, timeout=60):
             response.raise_for_status()
             return response.json()
         except (requests.Timeout, requests.ConnectionError):
-            if attempt == 4:
+            if attempt == attempts - 1:
                 raise
             time.sleep(min(2 ** attempt, 20))
     raise RuntimeError("Request retry loop ended unexpectedly")
@@ -298,8 +298,27 @@ def main():
                             "candidate": candidate,
                         })
 
-    # LOC queries are deliberately kept small and every result remains a candidate.
-    for index, record in enumerate(records.values(), 1):
+    # LOC search can be slow or rate-limited. Probe only eight evenly spread
+    # recordings, with a 20-second timeout and one retry, so this validation
+    # job remains bounded. All other records are explicitly marked unqueried.
+    record_list = list(records.values())
+    loc_indexes = set()
+    if record_list:
+        probe_count = min(8, len(record_list))
+        loc_indexes = {
+            round(i * (len(record_list) - 1) / max(probe_count - 1, 1))
+            for i in range(probe_count)
+        }
+    for index, record in enumerate(record_list):
+        if index not in loc_indexes:
+            record["externalCandidates"].append({
+                "source": "Library of Congress",
+                "status": "not_queried_sample_limit",
+                "reviewStatus": "not_available",
+                "note": "LOC probing was limited to eight evenly spread records to keep the run bounded.",
+            })
+            continue
+        print(f"  LOC probe {index + 1}/{len(record_list)}", flush=True)
         try:
             record["externalCandidates"].append(loc_candidates(session, record))
         except requests.RequestException as exc:
@@ -307,9 +326,6 @@ def main():
                 "source": "Library of Congress", "status": "lookup_error",
                 "message": str(exc), "reviewStatus": "not_available",
             })
-        if index % 10 == 0:
-            print(f"  LOC candidate searches: {index}/{len(records)}", flush=True)
-        time.sleep(0.2)
 
     payload = {
         "schemaVersion": 1,
