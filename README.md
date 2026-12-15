@@ -81,3 +81,15 @@ Person display convention for the website:
 - Deceased: Name (YYYY–YYYY)
 - Living: Name (YYYY-)
 - Unknown birth/death year: omit the unknown year; never invent it.
+
+## Website search and dataset publishing
+
+The website reads its recording/person index from `src/data/archive.json`. The current search UI supports free-text search across titles, people/aliases, works, releases and instruments; person filters use Boolean AND, OR and NOT; instrument filtering; and recording-year filtering when verified recording dates exist.
+
+To populate or refresh the website from an existing Actions artifact:
+
+1. Open Actions and select **Publish MusicBrainz dataset to website**.
+2. Leave the artifact name as `musicbrainz-recording-pilot` to publish the earlier 60-record enriched pilot, or choose `musicbrainz-artist-browse` after the artist-first run has finished.
+3. Run the workflow. It downloads the most recent unexpired artifact with that name, converts it to the website schema, and commits `src/data/archive.json`. The Pages deployment then updates the site.
+
+Imported data is a working research sample, not a curated discography. Candidate personnel and composer/lyricist credits are labelled as unreviewed; recording dates and historically earliest releases remain unknown unless independently verified. Release-group first-release dates are shown only as source-reported candidates.
