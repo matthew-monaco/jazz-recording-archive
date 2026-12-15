@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import time
 from datetime import datetime, timezone
@@ -68,6 +69,112 @@ def get_json(session, url, params=None, *, mb=False, timeout=60, attempts=5):
 
 def norm(value):
     return re.sub(r"[^a-z0-9]+", " ", (value or "").casefold()).strip()
+
+def spotify_access_token(session):
+    client_id = os.environ.get("SPOTIFY_CLIENT_ID")
+    client_secret = os.environ.get("SPOTIFY_CLIENT_SECRET")
+    if not client_id or not client_secret:
+        raise RuntimeError(
+            "Spotify lookup requires GitHub Actions secrets SPOTIFY_CLIENT_ID "
+            "and SPOTIFY_CLIENT_SECRET. Add both before running this workflow."
+        )
+    response = session.post(
+        "https://accounts.spotify.com/api/token",
+        data={"grant_type": "client_credentials"},
+        auth=(client_id, client_secret),
+        timeout=20,
+    )
+    response.raise_for_status()
+    token = response.json().get("access_token")
+    if not token:
+        raise RuntimeError("Spotify token response did not contain an access token.")
+    return token
+
+
+def spotify_track_candidate(session, token, recording):
+    title = recording.get("title") or ""
+    credits = [c.get("name") for c in recording.get("artistCredits", []) if c.get("name")]
+    if not title or not credits:
+        return {
+            "spotifyTrackId": None, "spotifyStatus": "not_found_on_spotify",
+            "spotifyReason": "missing_title_or_artist_credit",
+            "spotifyCheckedAt": now(),
+        }
+
+    # Search using the recording title and credited artist names. Spotify's
+    # returned catalogue metadata is evaluated in memory; only the selected
+    # track ID and minimal match outcome are retained in the archive artifact.
+    query = f'track:"{title}" artist:"{credits[0]}"'
+    response = None
+    for attempt in range(3):
+        response = session.get(
+            "https://api.spotify.com/v1/search",
+            params={"q": query, "type": "track", "limit": 10, "market": "US"},
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=20,
+        )
+        if response.status_code == 429:
+            retry_after = response.headers.get("Retry-After", "2")
+            try:
+                delay = min(max(float(retry_after), 1), 30)
+            except ValueError:
+                delay = 2
+            if attempt == 2:
+                response.raise_for_status()
+            time.sleep(delay)
+            continue
+        if response.status_code in (500, 502, 503, 504) and attempt < 2:
+            time.sleep(2 ** attempt)
+            continue
+        response.raise_for_status()
+        break
+
+    items = response.json().get("tracks", {}).get("items", [])
+    wanted_title = norm(title)
+    wanted_artists = {norm(x) for x in credits}
+    matches = []
+    for item in items:
+        if norm(item.get("name")) != wanted_title:
+            continue
+        spotify_artists = {norm(a.get("name")) for a in item.get("artists", [])}
+        if not (wanted_artists & spotify_artists):
+            continue
+        mb_duration = recording.get("lengthMs")
+        sp_duration = item.get("duration_ms")
+        difference = abs(mb_duration - sp_duration) if mb_duration and sp_duration else None
+        if difference is not None and difference > 10000:
+            continue
+        matches.append((difference, item.get("id")))
+
+    matches.sort(key=lambda x: (x[0] is None, x[0] if x[0] is not None else 0))
+    chosen = None
+    reason = "no_exact_title_artist_duration_match"
+    if len(matches) == 1:
+        chosen = matches[0]
+    elif len(matches) > 1 and matches[0][0] is not None:
+        best = matches[0][0]
+        second = matches[1][0]
+        if second - best > 1000:
+            chosen = matches[0]
+        else:
+            reason = "multiple_equally_plausible_spotify_tracks"
+    elif len(matches) > 1:
+        reason = "multiple_exact_title_artist_matches_without_duration"
+
+    if chosen and chosen[1]:
+        return {
+            "spotifyTrackId": chosen[1],
+            "spotifyStatus": "found",
+            "spotifyMatchMethod": "exact_normalized_title_and_artist; duration within 10 seconds when available",
+            "spotifyDurationDifferenceMs": chosen[0],
+            "spotifyCheckedAt": now(),
+        }
+    return {
+        "spotifyTrackId": None,
+        "spotifyStatus": "not_found_on_spotify",
+        "spotifyReason": reason,
+        "spotifyCheckedAt": now(),
+    }
 
 
 def resolve_artist(session, name):
@@ -298,6 +405,17 @@ def main():
                             "candidate": candidate,
                         })
 
+    # Spotify track IDs are resolved during generation using the public
+    # catalogue and strict title/artist/duration matching. API failures stop
+    # the run; they are never mislabeled as "not found".
+    print("Authenticating Spotify catalogue search", flush=True)
+    spotify_token = spotify_access_token(session)
+    print(f"Searching Spotify for {len(records)} recordings", flush=True)
+    for index, record in enumerate(records.values(), start=1):
+        record.update(spotify_track_candidate(session, spotify_token, record))
+        if index % 10 == 0 or index == len(records):
+            print(f"  Spotify lookup {index}/{len(records)}", flush=True)
+
     # LOC search can be slow or rate-limited. Probe only eight evenly spread
     # recordings, with a 20-second timeout and one retry, so this validation
     # job remains bounded. All other records are explicitly marked unqueried.
@@ -365,6 +483,8 @@ def main():
             "recordingsWithLocCandidates": sum(any(x.get("source") == "Library of Congress" and x.get("candidateCount", 0) for x in r["externalCandidates"]) for r in records.values()),
             "recordingDateVerifiedCount": 0,
             "earliestHistoricalReleaseVerifiedCount": 0,
+            "spotifyTrackIdsFound": sum(r.get("spotifyStatus") == "found" for r in records.values()),
+            "spotifyNotFound": sum(r.get("spotifyStatus") == "not_found_on_spotify" for r in records.values()),
             "automaticExternalFactPromotions": 0,
         },
         "records": list(records.values()),
@@ -375,6 +495,8 @@ def main():
             "MusicBrainz first-release-date is not a recording date or independent proof of earliest historical issue.",
             "Wikidata and Library of Congress results are candidates, not verified facts.",
             "DAHR and Discogs are not ingested until access, licensing and matching procedures are validated.",
+            "Spotify matches use strict title/artist matching and a 10-second duration tolerance when duration is available; ambiguous matches are marked not found rather than guessed.",
+            "Only Spotify track IDs and minimal match outcomes are retained from Spotify responses; Spotify catalogue metadata is not copied into the dataset.",
             "No external candidate is automatically merged into canonical recording fields.",
         ],
     }
