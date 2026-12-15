@@ -28,8 +28,10 @@ function creditsFor(r: Recording, people: Person[]) {
 }
 
 export default function App() {
-  const [query, setQuery] = useState('')
-  const [personQuery, setPersonQuery] = useState('')
+  const [songTitle, setSongTitle] = useState('')
+  const [composerQuery, setComposerQuery] = useState('')
+  const [lyricistQuery, setLyricistQuery] = useState('')
+  const [performerQuery, setPerformerQuery] = useState('')
   const [selectedPersonId, setSelectedPersonId] = useState('')
   const [andPeople, setAndPeople] = useState<string[]>([])
   const [orPeople, setOrPeople] = useState<string[]>([])
@@ -40,19 +42,20 @@ export default function App() {
   const [expanded, setExpanded] = useState<string[]>([])
   const peopleById = useMemo(() => new Map(data.people.map(p => [p.id, p])), [])
   const suggestions = useMemo(() => {
-    const q = personQuery.trim().toLocaleLowerCase()
-    return q ? data.people.filter(p => [p.name, ...p.aliases].some(n => n.toLocaleLowerCase().includes(q))).sort((a,b) => a.name.localeCompare(b.name)).slice(0,12) : []
-  }, [personQuery])
+    const q = performerQuery.trim().toLocaleLowerCase()
+    const performerIds = new Set(data.recordings.flatMap(r => r.credits.filter(c => ['artist_credit','instrument','vocal','performer','recording'].includes(c.role.toLocaleLowerCase())).map(c => c.personId)))
+    return q ? data.people.filter(p => performerIds.has(p.id) && [p.name, ...p.aliases].some(n => n.toLocaleLowerCase().includes(q))).sort((a,b) => a.name.localeCompare(b.name)).slice(0,12) : []
+  }, [performerQuery])
   const instruments = useMemo(() => [...new Set(data.recordings.flatMap(r => r.credits.flatMap(c => c.instruments)))].sort(), [])
   const results = useMemo(() => filterRecordings(data.recordings, data.people, {
-    text: query, allPersonIds: andPeople, anyPersonIds: orPeople, excludedPersonIds: notPeople,
+    songTitle, composer: composerQuery, lyricist: lyricistQuery, allPersonIds: andPeople, anyPersonIds: orPeople, excludedPersonIds: notPeople,
     instrument, genre: '', recordingFrom: from ? Number(from) : null, recordingTo: to ? Number(to) : null,
-  }), [query,andPeople,orPeople,notPeople,instrument,from,to])
+  }), [songTitle,composerQuery,lyricistQuery,andPeople,orPeople,notPeople,instrument,from,to])
   const addPerson = (group: 'and'|'or'|'not') => {
     if (!selectedPersonId) return
     const setter = group === 'and' ? setAndPeople : group === 'or' ? setOrPeople : setNotPeople
     setter(old => old.includes(selectedPersonId) ? old : [...old, selectedPersonId])
-    setPersonQuery(''); setSelectedPersonId('')
+    setPerformerQuery(''); setSelectedPersonId('')
   }
   const removePerson = (group: 'and'|'or'|'not', id: string) => {
     const setter = group === 'and' ? setAndPeople : group === 'or' ? setOrPeople : setNotPeople
@@ -69,11 +72,14 @@ export default function App() {
       <div className="dataset-note"><strong>Working dataset:</strong> {data.recordings.length} pilot recordings · {data.people.length} linked people · MusicBrainz · unreviewed</div>
     </header>
     <section className="panel">
-      <label htmlFor="query">Search recordings, people, compositions or releases</label>
-      <input id="query" value={query} onChange={e => setQuery(e.target.value)} placeholder="e.g. Billie Holiday, St. James Infirmary, piano..." />
+      <div className="filters">
+        <div><label htmlFor="song-title">Song title</label><input id="song-title" value={songTitle} onChange={e => setSongTitle(e.target.value)} placeholder="Search by recording title..." /></div>
+        <div><label htmlFor="composer-search">Composer</label><input id="composer-search" value={composerQuery} onChange={e => setComposerQuery(e.target.value)} placeholder="Composer name or work..." /></div>
+        <div><label htmlFor="lyricist-search">Lyricist</label><input id="lyricist-search" value={lyricistQuery} onChange={e => setLyricistQuery(e.target.value)} placeholder="Lyricist name or work..." /></div>
+      </div>
       <div className="filter-section">
-        <label htmlFor="person-search">Musician / contributor filters</label>
-        <input id="person-search" value={personQuery} onChange={e => {setPersonQuery(e.target.value);setSelectedPersonId('')}} placeholder="Find a person by name or alias..." />
+        <label htmlFor="performer-search">Performer</label>
+        <input id="performer-search" value={performerQuery} onChange={e => {setPerformerQuery(e.target.value);setSelectedPersonId('')}} placeholder="Find a performer by name or alias..." />
         {suggestions.length > 0 && <div className="suggestions">{suggestions.map(p => <button key={p.id} className={selectedPersonId===p.id?'suggestion active':'suggestion'} onClick={() => setSelectedPersonId(p.id)}>
           <span>{personLabel(p)}</span><small>{p.disambiguation || p.aliases.slice(0,2).join(' · ')}</small></button>)}</div>}
         {selectedPersonId && <div className="add-person"><span>Apply {personLabel(peopleById.get(selectedPersonId)!)} as:</span><button onClick={() => addPerson('and')}>AND</button><button onClick={() => addPerson('or')}>OR</button><button onClick={() => addPerson('not')}>NOT</button></div>}
