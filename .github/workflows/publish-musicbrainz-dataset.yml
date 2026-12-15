@@ -10,7 +10,7 @@ on:
         type: string
 
 permissions:
-  actions: read
+  actions: write
   contents: write
 
 jobs:
@@ -54,3 +54,4 @@ jobs:
           fi
           git commit -m "Import MusicBrainz pilot data into website"
           git push
+          gh workflow run deploy.yml --ref main
