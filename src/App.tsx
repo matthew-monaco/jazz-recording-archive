@@ -89,7 +89,7 @@ function FixedSpotifyPlayer({ track, onClose }: { track: { trackId: string; titl
     setReady(false); setFailed(false)
     getSpotifyIframeApi().then(api => {
       if (!active || !mount.current) return
-      api.createController(mount.current, { uri: 'spotify:track:' + track.trackId, width: '100%', height: 152 }, instance => {
+      api.createController(mount.current, { uri: 'spotify:track:' + track.trackId, width: 600, height: 152 }, instance => {
         if (!active) { instance.destroy(); return }
         controller.current = instance
         setReady(true)
