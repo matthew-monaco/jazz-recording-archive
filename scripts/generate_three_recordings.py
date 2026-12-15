@@ -91,14 +91,21 @@ def main():
         for rel in detail.get("relations",[]):
             if rel.get("target-type")!="work": continue
             work=rel.get("work") or {}; wid=work.get("id")
-            if wid: works.append({"id":wid,"title":work.get("title") or "Untitled work"})
-            for wr in work.get("relations",[]):
+            if not wid: continue
+            work_title=work.get("title") or "Untitled work"
+            works.append({"id":wid,"title":work_title})
+            # Work artist relationships are a separate MusicBrainz lookup.
+            work_detail=get(s,f"{MB}/work/{wid}",{"fmt":"json","inc":"artist-rels"})
+            for wr in work_detail.get("relations",[]):
                 if wr.get("target-type")!="artist": continue
                 ar=wr.get("artist") or {}; pid=ar.get("id")
                 if not pid: continue
+                if pid not in people:
+                    bio=get(s,f"{MB}/artist/{pid}",{"fmt":"json"}); life=bio.get("life-span") or {}
+                    people[pid]={"id":pid,"name":ar.get("name") or bio.get("name"),"aliases":[x.get("name") for x in bio.get("aliases",[]) if x.get("name")],"birthDate":life.get("begin"),"deathDate":life.get("end"),"disambiguation":bio.get("disambiguation"),"identifiers":{"musicbrainz":pid}}
                 role=(wr.get("type") or "").lower().replace("-","_")
-                if role in ("composer","lyricist","writer") and pid in people:
-                    credits.append({"personId":pid,"role":"composer" if role=="writer" else role,"instruments":[],"workTitle":work.get("title"),"status":"candidate","source":"MusicBrainz work relationship"})
+                if role in ("composer","lyricist","writer"):
+                    credits.append({"personId":pid,"role":"composer" if role=="writer" else role,"instruments":[],"workTitle":work_title,"status":"candidate","source":"MusicBrainz work relationship"})
         releases=[]
         for rel in detail.get("releases",[]):
             rg=rel.get("release-group") or {}
@@ -110,7 +117,7 @@ def main():
         records[mbid]=rec; new_ids.append(mbid)
         print(f"  Spotify: {sp['status']}; {len(credits)} credit rows; {len(releases)} release entries",flush=True)
     if len(new_ids)!=3: raise RuntimeError(f"Expected exactly three generated recordings; got {len(new_ids)}")
-    archive.update({"schemaVersion":2,"generatedAt":now(),"sourceDataset":"three-recording-smoke-test"})
+    archive.update({"schemaVersion":2,"generatedAt":now(),"sourceDataset":"combined-archive-plus-three-recording-test"})
     archive["people"]=list(people.values()); archive["recordings"]=list(records.values())
     existing_path.write_text(json.dumps(archive,ensure_ascii=False,indent=2),encoding="utf-8")
     print("Added exactly three recordings:",", ".join(new_ids),flush=True)
