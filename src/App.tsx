@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import archive from './data/archive.json'
 import type { ArchiveData, Person, Recording, SpotifyCandidate } from './types/recording'
 import { filterRecordings } from './services/search'
@@ -84,7 +84,7 @@ function getSpotifyIframeApi(): Promise<SpotifyIframeApi> {
 function FixedSpotifyPlayer({ initialTrack, track, controllerRef, onPlaybackChange, onReady, onPrevious, onNext, canPrevious, canNext }: {
   initialTrack: { trackId: string; title: string } | null
   track: { trackId: string; title: string } | null
-  controllerRef: React.MutableRefObject<SpotifyEmbedController | null>
+  controllerRef: MutableRefObject<SpotifyEmbedController | null>
   onPlaybackChange: (playing: boolean) => void
   onReady: (ready: boolean) => void
   onPrevious: () => void
@@ -107,7 +107,7 @@ function FixedSpotifyPlayer({ initialTrack, track, controllerRef, onPlaybackChan
       })
     }).catch(() => { setFailed(true); onReady(false) })
     return () => { active = false; controllerRef.current?.destroy(); controllerRef.current = null }
-  }, [initialTrack?.trackId])
+  }, [])
   return <aside className="fixed-spotify-player" aria-label="Spotify playback">
     <div className="fixed-spotify-heading">
       <div><strong>Now playing</strong><span>{track?.title || 'Choose a recording to begin'}</span></div>
