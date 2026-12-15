@@ -223,59 +223,53 @@ def main():
                 # The lookup response is preferred, while retaining search-result fallbacks.
                 merged = {**row, **detail}
                 credits = artist_credit_rows(merged, session)
-                # MusicBrainz can return both linked releases and release groups
-                # from the recording lookup. Keep them distinct: a release is an
-                # edition; a release group clusters editions of the same product.
-                release_groups = []
+                # Release-group data is embedded on each linked release in the
+                # recording lookup response. Build a deduplicated group collection
+                # from those embedded objects rather than expecting a top-level
+                # "release-groups" array (which this endpoint does not return).
                 release_group_by_id = {}
-                for group in merged.get("release-groups", []):
+                for release in merged.get("releases", []):
+                    group = release.get("release-group") or {}
                     group_id = group.get("id")
-                    group_row = {
-                        "musicbrainzReleaseGroupId": group_id,
-                        "title": group.get("title"),
-                        "firstReleaseDate": group.get("first-release-date"),
-                        "primaryType": group.get("primary-type"),
-                        "secondaryTypes": group.get("secondary-types", []),
-                        "disambiguation": group.get("disambiguation"),
-                        "artistCredits": [
-                            {
-                                "name": (credit.get("artist") or {}).get("name"),
-                                "musicbrainzArtistId": (credit.get("artist") or {}).get("id"),
-                                "creditedAs": credit.get("name"),
-                            }
-                            for credit in group.get("artist-credit", [])
-                            if isinstance(credit, dict) and credit.get("artist")
-                        ],
-                        "dateStatus": (
-                            "musicbrainz_source_reported_candidate"
-                            if group.get("first-release-date")
-                            else "unknown"
-                        ),
-                        "source": "MusicBrainz recording lookup, release-groups include",
-                    }
-                    release_groups.append(group_row)
-                    if group_id:
-                        release_group_by_id[group_id] = group_row
+                    if not group_id:
+                        continue
+                    if group_id not in release_group_by_id:
+                        release_group_by_id[group_id] = {
+                            "musicbrainzReleaseGroupId": group_id,
+                            "title": group.get("title"),
+                            "firstReleaseDate": group.get("first-release-date"),
+                            "primaryType": group.get("primary-type"),
+                            "secondaryTypes": group.get("secondary-types", []),
+                            "disambiguation": group.get("disambiguation"),
+                            "dateStatus": (
+                                "musicbrainz_source_reported_candidate"
+                                if group.get("first-release-date")
+                                else "unknown"
+                            ),
+                            "source": "MusicBrainz release-group object embedded in recording lookup release",
+                        }
 
+                release_groups = list(release_group_by_id.values())
                 releases = []
                 for release in merged.get("releases", []):
                     embedded_group = release.get("release-group") or {}
                     group_id = embedded_group.get("id")
                     group_row = release_group_by_id.get(group_id, {})
+                    release_date = release.get("date") or ""
                     releases.append({
                         "musicbrainzReleaseId": release.get("id"),
                         "title": release.get("title"),
-                        "date": release.get("date"),
+                        "date": release_date or None,
                         "datePrecision": (
-                            "day" if len(release.get("date", "").split("-")) == 3 else
-                            "month" if len(release.get("date", "").split("-")) == 2 else
-                            "year" if release.get("date") else "unknown"
+                            "day" if len(release_date.split("-")) == 3 else
+                            "month" if len(release_date.split("-")) == 2 else
+                            "year" if release_date else "unknown"
                         ),
                         "country": release.get("country"),
                         "status": release.get("status"),
                         "musicbrainzReleaseGroupId": group_id,
-                        "releaseGroupTitle": group_row.get("title") or embedded_group.get("title"),
-                        "releaseGroupFirstReleaseDate": group_row.get("firstReleaseDate") or embedded_group.get("first-release-date"),
+                        "releaseGroupTitle": group_row.get("title"),
+                        "releaseGroupFirstReleaseDate": group_row.get("firstReleaseDate"),
                     })
 
                 work_relationships = []
