@@ -15,8 +15,46 @@ TARGETS=[
 
 def now(): return datetime.now(timezone.utc).isoformat()
 def norm(s): return re.sub(r"[^a-z0-9]+"," ",(s or "").casefold()).strip()
+_last_mb_request = 0.0
+
 def get(session,url,params=None):
-    r=session.get(url,params=params,timeout=25); r.raise_for_status(); return r.json()
+    """Polite MusicBrainz GET with pacing and retries for transient failures."""
+    global _last_mb_request
+    for attempt in range(6):
+        # MusicBrainz asks clients to keep request rates around one per second.
+        wait = 1.1 - (time.monotonic() - _last_mb_request)
+        if wait > 0:
+            time.sleep(wait)
+        try:
+            r = session.get(url, params=params, timeout=30)
+            _last_mb_request = time.monotonic()
+            if r.status_code == 429:
+                delay = r.headers.get("Retry-After")
+                try:
+                    delay = max(1.0, float(delay)) if delay else min(60.0, 2.0 ** (attempt + 1))
+                except (TypeError, ValueError):
+                    delay = min(60.0, 2.0 ** (attempt + 1))
+                print(f"  MusicBrainz rate limited; waiting {delay:.1f}s (attempt {attempt + 1}/6)", flush=True)
+                if attempt == 5:
+                    r.raise_for_status()
+                time.sleep(delay)
+                continue
+            if r.status_code in (500, 502, 503, 504):
+                if attempt == 5:
+                    r.raise_for_status()
+                delay = min(30.0, 2.0 ** (attempt + 1))
+                print(f"  MusicBrainz HTTP {r.status_code}; retrying in {delay:.1f}s (attempt {attempt + 1}/6)", flush=True)
+                time.sleep(delay)
+                continue
+            r.raise_for_status()
+            return r.json()
+        except requests.RequestException as exc:
+            if attempt == 5:
+                raise
+            delay = min(30.0, 2.0 ** (attempt + 1))
+            print(f"  MusicBrainz request error: {exc}; retrying in {delay:.1f}s (attempt {attempt + 1}/6)", flush=True)
+            time.sleep(delay)
+    raise RuntimeError(f"MusicBrainz request failed after retries: {url}")
 def spotify_token(session):
     cid=os.environ.get("SPOTIFY_CLIENT_ID"); secret=os.environ.get("SPOTIFY_CLIENT_SECRET")
     if not cid or not secret: raise RuntimeError("Missing Spotify Actions secrets.")
