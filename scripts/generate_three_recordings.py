@@ -61,14 +61,34 @@ def spotify_token(session):
     r=session.post("https://accounts.spotify.com/api/token",data={"grant_type":"client_credentials"},auth=(cid,secret),timeout=20)
     r.raise_for_status(); return r.json()["access_token"]
 def spotify_match(session,token,title,artist,duration):
+    """Strict Spotify match; API trouble is recorded, never treated as no match."""
     q=f'track:"{title}" artist:"{artist}"'
-    r=session.get("https://api.spotify.com/v1/search",params={"q":q,"type":"track","limit":20,"market":"US"},headers={"Authorization":f"Bearer {token}"},timeout=25)
-    if r.status_code==429:
-        delay=float(r.headers.get("Retry-After","5")); time.sleep(min(max(delay,1),30))
-        r=session.get("https://api.spotify.com/v1/search",params={"q":q,"type":"track","limit":20,"market":"US"},headers={"Authorization":f"Bearer {token}"},timeout=25)
-    r.raise_for_status()
+    url="https://api.spotify.com/v1/search"
+    params={"q":q,"type":"track","limit":20,"market":"US"}
+    headers={"Authorization":f"Bearer {token}"}
+    try:
+        r=session.get(url,params=params,headers=headers,timeout=25)
+        if r.status_code==429:
+            raw=r.headers.get("Retry-After")
+            try: delay=float(raw) if raw is not None else 5.0
+            except (TypeError,ValueError): delay=5.0
+            # Only wait/retry when Spotify's requested pause is short enough for this
+            # tiny workflow. Never ignore Retry-After or turn rate limits into no-match.
+            if 0 < delay <= 15:
+                print(f"  Spotify rate limited; retrying once after {delay:g}s",flush=True)
+                time.sleep(delay)
+                r=session.get(url,params=params,headers=headers,timeout=25)
+            else:
+                return {"status":"lookup_error","trackId":None,"note":f"Spotify rate limited (HTTP 429); Retry-After={raw or 'not supplied'}. No match conclusion made."}
+        if r.status_code==429:
+            return {"status":"lookup_error","trackId":None,"note":"Spotify remained rate limited (HTTP 429) after one retry. No match conclusion made."}
+        r.raise_for_status()
+        items=r.json().get("tracks",{}).get("items",[])
+    except requests.RequestException as exc:
+        status=getattr(getattr(exc,"response",None),"status_code",None)
+        return {"status":"lookup_error","trackId":None,"note":f"Spotify API request failed{f' (HTTP {status})' if status else ''}: {str(exc)[:240]}"}
     found=[]
-    for item in r.json().get("tracks",{}).get("items",[]):
+    for item in items:
         if norm(item.get("name"))!=norm(title): continue
         names={norm(x.get("name")) for x in item.get("artists",[])}
         if norm(artist) not in names: continue
@@ -151,7 +171,7 @@ def main():
         duration=detail.get("length")
         sp=spotify_match(s,token,title,artist_name,duration)
         def unknown(note): return {"display":None,"start":None,"end":None,"precision":"unknown","status":"unknown","confidence":"unknown","sourceIds":[],"note":note}
-        rec={"id":mbid,"title":detail.get("title") or title,"disambiguation":detail.get("disambiguation"),"durationMs":duration,"recordingDate":unknown("No verified recording/session date established in this three-recording test."),"recordingDateCandidates":[],"earliestReleaseDate":unknown("Earliest historical issue not established; MusicBrainz release entries are retained as evidence, not proof."),"earliestReleaseCandidates":[{"date":x["releaseGroupFirstReleaseDate"],"releaseGroupId":x.get("releaseGroupId"),"releaseGroupTitle":x["title"],"status":"candidate","source":"MusicBrainz release-group first-release-date"} for x in releases if x.get("releaseGroupFirstReleaseDate")],"credits":credits,"works":works,"genres":[],"styles":[],"releases":releases,"identifiers":{"musicbrainz":mbid},"sources":sources,"reviewStatus":"unreviewed","spotify":{"status":sp["status"],"trackId":sp.get("trackId")}}
+        rec={"id":mbid,"title":detail.get("title") or title,"disambiguation":detail.get("disambiguation"),"durationMs":duration,"recordingDate":unknown("No verified recording/session date established in this three-recording test."),"recordingDateCandidates":[],"earliestReleaseDate":unknown("Earliest historical issue not established; MusicBrainz release entries are retained as evidence, not proof."),"earliestReleaseCandidates":[{"date":x["releaseGroupFirstReleaseDate"],"releaseGroupId":x.get("releaseGroupId"),"releaseGroupTitle":x["title"],"status":"candidate","source":"MusicBrainz release-group first-release-date"} for x in releases if x.get("releaseGroupFirstReleaseDate")],"credits":credits,"works":works,"genres":[],"styles":[],"releases":releases,"identifiers":{"musicbrainz":mbid},"sources":sources,"reviewStatus":"unreviewed","spotify":{"status":sp["status"],"trackId":sp.get("trackId"),"note":sp.get("note")}}
         records[mbid]=rec; new_ids.append(mbid)
         print(f"  Spotify: {sp['status']}; {len(credits)} credit rows; {len(releases)} release entries",flush=True)
     if len(new_ids)!=3: raise RuntimeError(f"Expected exactly three generated recordings; got {len(new_ids)}")
