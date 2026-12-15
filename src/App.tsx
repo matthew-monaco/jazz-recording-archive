@@ -7,7 +7,7 @@ const data = archive as ArchiveData
 function personLabel(p: Person): string {
   const birth = p.birthDate?.match(/^\d{4}/)?.[0]
   const death = p.deathDate?.match(/^\d{4}/)?.[0]
-  if (birth && death) return p.name + ' (' + birth + '–' + death + ')'
+  if (birth && death) return p.name + ' (' + birth + '-' + death + ')'
   if (birth) return p.name + ' (' + birth + '-)'
   if (death) return p.name + ' (–' + death + ')'
   return p.name
@@ -207,13 +207,14 @@ export default function App() {
               {r.recordingDateCandidates.length>0 && <p><strong>Unverified date clues:</strong> {r.recordingDateCandidates.map(x=>x.value).join(', ')}</p>}
               {otherCredits.length>0 && <><p><strong>Other credits:</strong></p><ul>{otherCredits.map(c=><li key={c.person.id}>{personLabel(c.person)} — {c.roles.join(', ')}{c.candidate?' · unreviewed candidate':''}</li>)}</ul></>}
               {production.length>0 && <><p><strong>Production credits (less prominent):</strong></p><ul>{production.map(c=><li key={c.person.id}>{personLabel(c.person)} — {c.roles.join(', ')}</li>)}</ul></>}
+              {r.spotify?.status === 'not_found' && <p><strong>Spotify lookup:</strong> {r.spotify.note || 'No Spotify track ID was returned by MetaBrainz. This does not prove that no suitable track exists on Spotify.'}</p>}
               {r.spotify?.status === 'ambiguous' && candidates.length>0 && <><p><strong>Spotify candidates — highest confidence first</strong></p><ol className="spotify-candidate-list">{candidates.map(c=><li key={c.trackId}><a href={'https://open.spotify.com/track/'+c.trackId} target="_blank" rel="noreferrer">Candidate {c.confidenceRank} · Open in Spotify</a></li>)}</ol><p className="hint">{r.spotify.rankingMethod || 'MetaBrainz matching score order; numeric scores are not exposed by the service.'}</p></>}
               <p className="source-line">Sources: {r.sources.map(s=>s.source).filter((v,i,a)=>a.indexOf(v)===i).join(' · ')} · <a href={'https://musicbrainz.org/recording/'+r.id} target="_blank" rel="noreferrer">Open MusicBrainz recording</a> · status: {r.reviewStatus}</p>
             </div>}
           </div>
           <div className="spotify">
             {(r.spotify?.status === 'matched' && r.spotify.trackId) ? <SpotifyTrackControl trackId={r.spotify.trackId} title={r.title} /> :
-              (r.spotify?.status === 'not_found' || r.spotify?.status === 'not_found_on_spotify') ? <span className="spotify-missing">No Spotify match found</span> :
+              (r.spotify?.status === 'not_found' || r.spotify?.status === 'not_found_on_spotify') ? <span className="spotify-missing">No ID in MetaBrainz mapping</span> :
               (r.spotify?.status === 'ambiguous') ? <span className="spotify-error">Multiple Spotify matches · best-ranked first</span> :
               (r.spotify?.status === 'lookup_error') ? <span className="spotify-error">Spotify lookup unavailable</span> : <span>Spotify not checked</span>}
           </div>
