@@ -48,9 +48,9 @@ export default function App() {
   }, [performerQuery])
   const instruments = useMemo(() => [...new Set(data.recordings.flatMap(r => r.credits.flatMap(c => c.instruments)))].sort(), [])
   const results = useMemo(() => filterRecordings(data.recordings, data.people, {
-    songTitle, composer: composerQuery, lyricist: lyricistQuery, allPersonIds: andPeople, anyPersonIds: orPeople, excludedPersonIds: notPeople,
+    songTitle, composer: composerQuery, lyricist: lyricistQuery, performer: performerQuery, allPersonIds: andPeople, anyPersonIds: orPeople, excludedPersonIds: notPeople,
     instrument, genre: '', recordingFrom: from ? Number(from) : null, recordingTo: to ? Number(to) : null,
-  }), [songTitle,composerQuery,lyricistQuery,andPeople,orPeople,notPeople,instrument,from,to])
+  }), [songTitle,composerQuery,lyricistQuery,performerQuery,andPeople,orPeople,notPeople,instrument,from,to])
   const addPerson = (group: 'and'|'or'|'not') => {
     if (!selectedPersonId) return
     const setter = group === 'and' ? setAndPeople : group === 'or' ? setOrPeople : setNotPeople
