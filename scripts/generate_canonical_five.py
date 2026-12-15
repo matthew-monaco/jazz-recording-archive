@@ -86,12 +86,12 @@ def unpack_rows(payload):
 
 
 def canonical_batch_lookup(session):
-    # Dataset Hoster defines each input as a parallel list, not a list of
-    # per-record dictionaries. Keep the two arrays position-aligned.
-    payload = {
-        "artist_credit_name": [artist for title, artist in TARGETS],
-        "recording_name": [title for title, artist in TARGETS],
-    }
+    # The canonical dataset's Query.inputs() schema uses literal bracketed
+    # field names. Each input row is one object with both fields.
+    payload = [
+        {"[artist_credit_name]": artist, "[recording_name]": title}
+        for title, artist in TARGETS
+    ]
     print(f"Submitting one canonical-index batch for {len(TARGETS)} recordings", flush=True)
     response = request_json(session, "POST", CANONICAL_URL, json_body=payload)
     rows = unpack_rows(response)
