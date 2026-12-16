@@ -78,7 +78,7 @@ def assertion_id(mbid, field, value):
     raw = json.dumps([SOURCE, SNAPSHOT, mbid, field, value], sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
-def make_assertions(evidence):
+def make_assertions(evidence, archive_entity_id=None):
     mbid = evidence["musicbrainzRecordingId"]
     assertions = []
     def add(field, value, meaning, status="source_assertion_not_reviewed"):
@@ -114,6 +114,34 @@ def make_assertions(evidence):
         add(field, evidence.get(field), "Source credit/identifier data; not independently reviewed.")
     return assertions
 
+def accumulate_assertions(*ledgers):
+    """Append assertions idempotently; retain different values as conflicts."""
+    by_id = {}
+    for ledger in ledgers:
+        for assertion in ledger:
+            aid = assertion.get("assertionId")
+            if not aid:
+                raise ValueError("Every assertion must have a deterministic assertionId")
+            if aid in by_id and by_id[aid] != assertion:
+                raise ValueError("Same assertionId has different payloads")
+            by_id[aid] = assertion
+    merged = list(by_id.values())
+    groups = {}
+    for assertion in merged:
+        key = (assertion.get("entityType"), assertion.get("entityId"), assertion.get("field"))
+        groups.setdefault(key, []).append(assertion)
+    conflicts = []
+    for key, items in groups.items():
+        distinct = {json.dumps(item.get("value"), sort_keys=True, ensure_ascii=False) for item in items}
+        if len(distinct) > 1:
+            conflicts.append({
+                "entityType": key[0], "entityId": key[1], "field": key[2],
+                "assertionIds": [item["assertionId"] for item in items],
+                "values": [item.get("value") for item in items],
+                "status": "conflict_requires_review"
+            })
+    return merged, conflicts
+
 def build(archive, jazz):
     names = jazz.get("names", [])
     source_by_id = {r.get("i"): r for r in jazz.get("recs", []) if r.get("i")}
@@ -148,7 +176,7 @@ def build(archive, jazz):
         }
         if source_entry not in record["sources"]:
             record["sources"].append(source_entry)
-        assertions.extend(make_assertions(evidence))
+        assertions.extend(make_assertions(evidence, record.get("id")) )
         if evidence["yearSemantics"] in semantics_counts:
             semantics_counts[evidence["yearSemantics"]] += 1
         else:
