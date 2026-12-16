@@ -36,7 +36,7 @@ class CrosswalkTests(unittest.TestCase):
         }]}
         report = audit(archive,jazz,{"m":{"other":["spotify-id","a"]}})
         self.assertEqual(report["recordingCount"],1)
-        self.assertEqual(report["results"][0]["classification"],"weak_candidate_review")
+        self.assertEqual(report["results"][0]["classification"],"ambiguous_review")
         self.assertIsNone(report["results"][0]["archiveMusicBrainzId"])
         self.assertFalse(report["safety"]["archiveModified"])
         self.assertEqual(report["safety"]["automaticMerges"],0)
