@@ -13,6 +13,10 @@
 -- "musicbrainz". No Spotify API request is made by this query.
 
 SELECT
+    recording_url.id AS musicbrainz_recording_url_relationship_id,
+    l.id AS musicbrainz_link_id,
+    lt.gid AS musicbrainz_link_type_mbid,
+    u.gid AS musicbrainz_url_mbid,
     r.gid AS musicbrainz_recording_mbid,
     r.name AS musicbrainz_recording_title,
     u.url AS spotify_url,
