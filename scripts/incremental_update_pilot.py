@@ -50,7 +50,7 @@ def evidence_view(rec, names):
     if year is None:
         year_semantics = "unknown"
     elif basis == YEAR_IS_SESSION:
-        year_semantics = "session_year_assertion"
+        year_semantics = "recording_related_year_clue"
     elif basis == YEAR_IS_RELEASE_FALLBACK:
         year_semantics = "release_year_fallback"
     else:
@@ -102,8 +102,8 @@ def make_assertions(evidence):
     year = evidence.get("yearValue")
     semantics = evidence.get("yearSemantics")
     if year is not None and semantics == "session_year_assertion":
-        add("recordingSessionYear", year,
-            "Year classified by Jazz Search as a session-date-derived year; year precision only, source assertion unreviewed.")
+        add("recordingRelatedYearClue", year,
+            "Year derived from a MusicBrainz relation whose type contains record; clue only, year precision, not a verified session date.")
     elif year is not None and semantics == "release_year_fallback":
         add("releaseYearFallback", year,
             "Release-year fallback only; must not be used or displayed as the recording/session date.")
