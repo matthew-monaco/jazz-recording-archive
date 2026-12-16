@@ -1,4 +1,6 @@
+import json
 import unittest
+from pathlib import Path
 
 from scripts.recording_identity import (
     compare_duration,
@@ -82,6 +84,24 @@ class RecordingIdentityTests(unittest.TestCase):
         result = compare_recording_candidates(left, right)
         self.assertEqual(result["verdict"], "review_candidate")
 
+
+class HistoricalAnchorTests(unittest.TestCase):
+    def test_lonely_woman_anchor_preserves_source_specific_durations(self):
+        path = Path(__file__).resolve().parents[1] / 'data' / 'historical_recording_anchors.json'
+        payload = json.loads(path.read_text(encoding='utf-8'))
+        anchor = next(row for row in payload['anchors'] if row['anchorId'] == 'ornette-coleman-lonely-woman-1959-studio')
+        durations = {row['value'] for row in anchor['durationObservations']}
+        self.assertEqual(durations, {'4:59', '5:01', '5:02'})
+        self.assertEqual(anchor['recordingIdentity']['sessionDate']['value'], '1959-05-22')
+        self.assertEqual(anchor['recordingIdentity']['originalRelease']['catalogNumber'], 'SD 1317')
+        self.assertIsNone(anchor['recordingIdentity']['originalRelease']['firstIssueDate'])
+        self.assertFalse(anchor['identityDecision']['automaticMergeAllowed'])
+
+    def test_anchor_duration_observations_are_within_review_band(self):
+        path = Path(__file__).resolve().parents[1] / 'data' / 'historical_recording_anchors.json'
+        payload = json.loads(path.read_text(encoding='utf-8'))
+        durations = [row['milliseconds'] for row in payload['anchors'][0]['durationObservations']]
+        self.assertLessEqual(max(durations) - min(durations), 3000)
 
 if __name__ == "__main__":
     unittest.main()
