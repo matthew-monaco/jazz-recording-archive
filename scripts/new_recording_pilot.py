@@ -5,8 +5,9 @@ A candidate is added only when exact title + exact credited artist resolves to
 one distinct MusicBrainz recording MBID in the pinned source snapshot. It is
 created as needs_review with no inferred session date or original release.
 """
-import argparse, gzip, json, re, uuid
+import argparse, gzip, json, re, uuid, sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.incremental_update_pilot import SNAPSHOT, SOURCE, evidence_view, make_assertions
 
 NAMESPACE = uuid.UUID("0a5ec1d2-bf4a-4a63-8db9-95c6b5b4a2d1")
