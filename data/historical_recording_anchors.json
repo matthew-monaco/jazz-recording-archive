@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-16",
+  "policy": "Assertions remain source-specific. Durations from different editions are observations, not proof of identity. Original release year is not expanded into an invented exact date.",
+  "anchors": [
+    {
+      "anchorId": "ornette-coleman-lonely-woman-1959-studio",
+      "compositionTitle": "Lonely Woman",
+      "recordingTitle": "Lonely Woman",
+      "creditedArtist": "Ornette Coleman",
+      "recordingIdentity": {
+        "sessionDate": {
+          "value": "1959-05-22",
+          "precision": "day",
+          "status": "documented"
+        },
+        "sessionLocation": "Radio Recorders, Los Angeles, California, USA",
+        "originalRelease": {
+          "title": "The Shape of Jazz to Come",
+          "label": "Atlantic",
+          "catalogNumber": "SD 1317",
+          "firstIssueYear": 1959,
+          "firstIssueDate": null,
+          "datePrecision": "year"
+        },
+        "personnel": [
+          {"name": "Ornette Coleman", "instrument": "alto saxophone"},
+          {"name": "Don Cherry", "instrument": "cornet"},
+          {"name": "Charlie Haden", "instrument": "double bass"},
+          {"name": "Billy Higgins", "instrument": "drums"}
+        ],
+        "composer": "Ornette Coleman"
+      },
+      "durationObservations": [
+        {
+          "value": "4:59",
+          "milliseconds": 299000,
+          "sourceId": "freelibrary-record-571158",
+          "sourceUrl": "https://catalog.freelibrary.org/Record/571158",
+          "editionContext": "Free Library catalogue record for a later compact-disc issue of the album; its notes state that the album was originally released as Atlantic SD 1317 in 1959.",
+          "note": "Preserve as this catalogue edition's listed track duration."
+        },
+        {
+          "value": "5:02",
+          "milliseconds": 302000,
+          "sourceId": "musicbrainz-release-59105e60-a6f7-4a86-aaab-2c4f02ddb4f8",
+          "sourceUrl": "https://musicbrainz.org/release/59105e60-a6f7-4a86-aaab-2c4f02ddb4f8",
+          "editionContext": "MusicBrainz 12-inch vinyl release entry for The Shape of Jazz to Come.",
+          "note": "Preserve as this release entry's listed track duration."
+        },
+        {
+          "value": "5:01",
+          "milliseconds": 301000,
+          "sourceId": "musicbrainz-release-b1e98092-86c8-41f8-9fa3-1c04543a1a55",
+          "sourceUrl": "https://musicbrainz.org/release/b1e98092-86c8-41f8-9fa3-1c04543a1a55",
+          "editionContext": "A separate MusicBrainz release entry for The Shape of Jazz to Come.",
+          "note": "A third catalogue observation; do not overwrite the other source values."
+        }
+      ],
+      "sourceAssertions": [
+        {
+          "sourceId": "freelibrary-record-571158",
+          "sourceName": "Free Library of Philadelphia catalogue",
+          "sourceUrl": "https://catalog.freelibrary.org/Record/571158",
+          "supports": ["original album title", "Atlantic SD 1317", "original release year 1959", "recording date", "recording location", "personnel", "4:59 duration"],
+          "sourceAssessment": "Library catalogue record; its notes explicitly identify the original 1959 Atlantic issue and recording session."
+        },
+        {
+          "sourceId": "musicbrainz-release-59105e60-a6f7-4a86-aaab-2c4f02ddb4f8",
+          "sourceName": "MusicBrainz release entry",
+          "sourceUrl": "https://musicbrainz.org/release/59105e60-a6f7-4a86-aaab-2c4f02ddb4f8",
+          "supports": ["album release appearance", "recording date", "personnel", "composer", "5:02 duration"],
+          "sourceAssessment": "Structured release and relationship data; useful corroboration, not sole historical authority."
+        },
+        {
+          "sourceId": "musicbrainz-release-b1e98092-86c8-41f8-9fa3-1c04543a1a55",
+          "sourceName": "MusicBrainz release entry",
+          "sourceUrl": "https://musicbrainz.org/release/b1e98092-86c8-41f8-9fa3-1c04543a1a55",
+          "supports": ["album release appearance", "recording date", "personnel", "composer", "5:01 duration"],
+          "sourceAssessment": "Separate release entry with another reported runtime; retain as an independent assertion."
+        },
+        {
+          "sourceId": "jazzdisco-atlantic-1959",
+          "sourceName": "JazzDisco Atlantic Records discography",
+          "sourceUrl": "https://www.jazzdisco.org/atlantic-records/discography-1959/",
+          "supports": ["May 22 1959 session", "personnel", "Lonely Woman on Atlantic LP 1317", "later appearance on Atlantic SD 1558"],
+          "sourceAssessment": "Specialist discography corroborating the session and release history."
+        },
+        {
+          "sourceId": "jazz-in-america-lonely-woman",
+          "sourceName": "Jazz in America",
+          "sourceUrl": "https://www.jazzinamerica.org/Media/Audio/21",
+          "supports": ["recording date", "personnel", "album association", "composer"],
+          "sourceAssessment": "Educational jazz reference corroborating session and personnel."
+        }
+      ],
+      "identityDecision": {
+        "status": "historical_anchor",
+        "expectedPerformance": "The studio performance recorded on 1959-05-22 for The Shape of Jazz to Come.",
+        "notEquivalentTo": ["later live performances", "documented alternate takes", "other recordings of the composition"],
+        "durationPolicy": "The 4:59, 5:01 and 5:02 catalogue values fall within a 3-second span. Treat them as compatible observations during review, not as three separate recordings and not as proof of identity by themselves.",
+        "automaticMergeAllowed": false
+      }
+    }
+  ]
+}
