@@ -36,7 +36,7 @@ jobs:
         run: |
           grep -q "7e41ef12-a124-4324-afdb-fdbae687a89c" database/queries/musicbrainz_spotify_recording_links.sql
           grep -q "2feec60638f371f1a2fbcd544df5a4db02c5f2f2" scripts/import_musicbrainz_core.sh
-          grep -q "v-2026-05-11.1-schema-change" scripts/import_musicbrainz_core.sh
+          grep -q "v-2026-09-21.0" scripts/import_musicbrainz_core.sh
           echo "SQL relationship ID and pinned importer/schema references present."
       - name: Confirm no production archive changes
         run: |
