@@ -45,7 +45,7 @@ class MusicBrainz:
             if response.status_code == 200:
                 return response.json()
             if response.status_code not in (429, 500, 502, 503, 504) or attempt == 3:
-                raise RuntimeError(f"MusicBrainz HTTP {response.status_code} after {attempt} bounded attempt(s); stopping safely.")
+                raise RuntimeError(f"MusicBrainz HTTP {response.status_code} after {attempt} bounded attempt(s): {response.text[:600]}")
         raise RuntimeError("MusicBrainz remained unavailable after bounded retries.")
 
 def artist_names(credits):
@@ -61,7 +61,7 @@ def main():
     expected_durations = [x["milliseconds"] for x in anchor["durationObservations"]]
     mb = MusicBrainz()
     query = 'recording:"Lonely Woman" AND artist:"Ornette Coleman"'
-    search = mb.get("recording", {"query": query, "limit": 25, "fmt": "json"})
+    search = mb.get("recording/", {"query": query, "limit": 25, "fmt": "json"})
     ranked = []
     for item in search.get("recordings", []):
         title_ok = norm(item.get("title")) == expected_title
