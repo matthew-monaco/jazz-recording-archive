@@ -17,8 +17,8 @@ for command in curl psql python3 uvx; do
   }
 done
 
-# Schema 31 is paired with the May 2026 MusicBrainz Server release, which
-# requires PostgreSQL 18. Fail before download/import if the target is older.
+# The pinned schema-31 MusicBrainz Server release requires PostgreSQL 18.
+# Fail before download/import if the target is older.
 server_version_num="$(psql "$MB_DATABASE_URL" -X -A -t -c "SHOW server_version_num")"
 if [[ ! "$server_version_num" =~ ^[0-9]+$ ]] || (( server_version_num < 180000 )); then
   echo "PostgreSQL 18 or later is required for the pinned MusicBrainz schema; found: $server_version_num" >&2
