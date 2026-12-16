@@ -83,7 +83,7 @@ Important semantics:
 
 MusicBrainz defines Recording → URL relationship UUID 7e41ef12-a124-4324-afdb-fdbae687a89c as **Free streaming**, and explicitly names Spotify as an example. The relationship is represented in the core database by l_recording_url, link, link_type and url.
 
-Run the query in database/queries/musicbrainz_spotify_recording_links.sql after import. It returns recording MBIDs and direct Spotify track IDs already linked by MusicBrainz contributors. Join those MBIDs to the archive and measure coverage before considering any API search.
+Run the query in database/queries/musicbrainz_spotify_recording_links.sql after import. It returns recording MBIDs and direct Spotify track IDs already linked by MusicBrainz contributors, plus the MusicBrainz relationship-row ID, link ID, link-type MBID and URL MBID needed to retain relationship-level provenance. Join those MBIDs to the archive and measure coverage before considering any API search.
 
 Do not treat every returned link as an automatically confirmed archive match. Validate recording title, artist, version and duration, retain the MusicBrainz source relationship, and preserve ambiguous or conflicting candidates. Release-level Spotify album URLs are not track IDs and must not be assigned to every track on an album.
 
