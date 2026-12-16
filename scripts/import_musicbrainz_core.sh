@@ -3,10 +3,10 @@
 # Uses the MIT-licensed musicbrainz-database-setup CLI. Run from repo root.
 set -euo pipefail
 
-: "\${MB_DATABASE_URL:?Set MB_DATABASE_URL to an empty PostgreSQL database}"
-MB_WORKDIR="\${MB_WORKDIR:-$HOME/musicbrainz-dumps}"
-MB_EXPECTED_SCHEMA_SEQUENCE="\${MB_EXPECTED_SCHEMA_SEQUENCE:-31}"
-MB_SCHEMA_REF="\${MB_SCHEMA_REF:-v-2026-09-21.0}"
+: "${MB_DATABASE_URL:?Set MB_DATABASE_URL to an empty PostgreSQL database}"
+MB_WORKDIR="${MB_WORKDIR:-$HOME/musicbrainz-dumps}"
+MB_EXPECTED_SCHEMA_SEQUENCE="${MB_EXPECTED_SCHEMA_SEQUENCE:-31}"
+MB_SCHEMA_REF="${MB_SCHEMA_REF:-v-2026-09-21.0}"
 MB_SETUP_REF="2feec60638f371f1a2fbcd544df5a4db02c5f2f2"
 MB_MIRROR="https://data.metabrainz.org/pub/musicbrainz/data/fullexport"
 
@@ -35,7 +35,7 @@ if [[ "$existing_schema" != "f" ]]; then
 fi
 
 dump_date="$(curl -fsSL "$MB_MIRROR/LATEST" | tr -d '[:space:]')"
-dump_date="\${dump_date%/}"
+dump_date="${dump_date%/}"
 if [[ ! "$dump_date" =~ ^[0-9]{8}-[0-9]{6}$ ]]; then
   echo "Unexpected MusicBrainz LATEST value: $dump_date" >&2
   exit 1
