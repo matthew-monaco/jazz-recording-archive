@@ -72,6 +72,45 @@ jobs:
           uvx --from "git+https://github.com/rafacm/musicbrainz-database-setup@$MB_SETUP_REF" \
             musicbrainz-database-setup schema create \
             --db "$DATABASE_URL" --modules core --ref "$MB_SCHEMA_REF" --phase pre
+      - name: Restrict combined sample fixture to core-schema tables
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -X -A -t -c \
+            "SELECT tablename FROM pg_tables WHERE schemaname = 'musicbrainz'" \
+            > "$RUNNER_TEMP/core-tables.txt"
+          python - "$RUNNER_TEMP/mbdump/mbdump.tar.bz2" "$RUNNER_TEMP/core-tables.txt" <<'PY'
+          import sys
+          import tarfile
+          from pathlib import Path
+
+          archive = Path(sys.argv[1])
+          allowed = set(Path(sys.argv[2]).read_text().splitlines())
+          filtered = archive.with_suffix(".core-only.tar.bz2")
+          kept = set()
+          metadata = {"SCHEMA_SEQUENCE", "REPLICATION_SEQUENCE", "TIMESTAMP"}
+
+          with tarfile.open(archive, "r:bz2") as source, tarfile.open(filtered, "w:bz2") as target:
+              for member in source:
+                  if not member.isfile():
+                      continue
+                  if member.name.startswith("mbdump/"):
+                      table = member.name.split("/", 1)[1]
+                      if table not in allowed:
+                          continue
+                      kept.add(table)
+                  elif member.name not in metadata:
+                      continue
+                  stream = source.extractfile(member)
+                  if stream is not None:
+                      target.addfile(member, stream)
+
+          if not kept or "recording" not in kept or "release" not in kept:
+              raise SystemExit(f"Sample fixture lacks required core tables: {sorted(kept)}")
+          archive.replace(archive.with_suffix(".combined.tar.bz2"))
+          filtered.replace(archive)
+          print(f"Retained {len(kept)} tables defined by the core MusicBrainz schema.")
+          PY
       - name: Import sample tables with streaming COPY
         run: |
           uvx --from "git+https://github.com/rafacm/musicbrainz-database-setup@$MB_SETUP_REF" \
