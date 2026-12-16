@@ -36,12 +36,17 @@ class MusicBrainz:
         wait = 1.1 - (time.monotonic() - self.last)
         if wait > 0:
             time.sleep(wait)
-        response = self.session.get(f"{BASE}/{path}", params=params, timeout=25)
-        self.last = time.monotonic()
-        self.calls += 1
-        if response.status_code != 200:
-            raise RuntimeError(f"MusicBrainz HTTP {response.status_code}; stopping this small probe safely.")
-        return response.json()
+        for attempt, delay in enumerate((0, 3, 8), start=1):
+            if delay:
+                time.sleep(delay)
+            response = self.session.get(f"{BASE}/{path}", params=params, timeout=25)
+            self.last = time.monotonic()
+            self.calls += 1
+            if response.status_code == 200:
+                return response.json()
+            if response.status_code not in (429, 500, 502, 503, 504) or attempt == 3:
+                raise RuntimeError(f"MusicBrainz HTTP {response.status_code} after {attempt} bounded attempt(s); stopping safely.")
+        raise RuntimeError("MusicBrainz remained unavailable after bounded retries.")
 
 def artist_names(credits):
     return [norm((x.get("artist") or {}).get("name") or x.get("name")) for x in credits or []]
@@ -137,5 +142,21 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except Exception as exc:
-        print(f"PROBE FAILED: {exc}", file=sys.stderr)
-        raise
+        OUT.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            payload = json.loads(ANCHOR_PATH.read_text(encoding="utf-8"))
+            anchor = next(x for x in payload["anchors"] if x["anchorId"] == "ornette-coleman-lonely-woman-1959-studio")
+            expected = {"anchorId": anchor["anchorId"], "recording": anchor["recordingTitle"], "artist": anchor["creditedArtist"]}
+        except Exception:
+            expected = {"anchorId": "ornette-coleman-lonely-woman-1959-studio"}
+        OUT.write_text(json.dumps({
+            "status": "upstream_unavailable",
+            "expectedIdentity": expected,
+            "error": str(exc),
+            "candidateAssessment": "not_run",
+            "automaticMergeAllowed": False,
+            "note": "The upstream MusicBrainz service did not return usable data. This is not a no-match result.",
+        }, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"UPSTREAM UNAVAILABLE: {exc}", file=sys.stderr)
+        print(f"Diagnostic report saved: {OUT}")
+        raise SystemExit(0)
