@@ -85,3 +85,14 @@ The two-recording pilot is deliberately limited to Ko-Ko and I Know You Know, wh
 The pilot writes three review artifacts: a candidate archive export, a JSONL file of deterministic source assertions, and a report. It adds Jazz Search evidence under an additive `externalEvidence.jazzSearch` property and appends a source reference. It does not replace existing credits, recording dates, release appearances, identifiers, or stable archive IDs. Assertions are marked `source_assertion_not_reviewed`; they are not silently promoted to verified facts.
 
 The import is idempotent for the same pinned snapshot: the same evidence entry and assertion IDs are generated on repeat runs. The workflow has read-only repository permissions, does not commit the candidate, and does not deploy. A successful pilot demonstrates safe evidence ingestion, not approval to publish the candidate.
+
+
+## Date and release-title semantics in the incremental pilot
+
+The Jazz Search compact export uses `yk=0` when it derives a year from a MusicBrainz relationship whose type contains the word "record" and whose target is a place, event, or area. That is a **recording-related year clue**, not a verified session date. The pilot stores it as `recordingRelatedYearClue` with year precision and an unreviewed status; it never writes it to the archive's `recordingDate` field.
+
+When `yk=1`, the exported year is taken from the recording's first-release-date or the release date as a fallback. The pilot stores this only as `releaseYearFallback`. It must not be used as a recording date.
+
+The compact export's `al` value is the selected/earliest-dated release title in that crawl. The pilot records it as `candidateReleaseTitle`, not `originalRelease` or `firstIssue`. It lacks the full issue-level evidence needed to establish an original pressing, country, label/catalogue number, or exact first-issue date.
+
+Person names in the compact export may include a life-date suffix. The pilot preserves the exact source label and separately derives a display-only name for readability. It does not create structured birth/death assertions from those labels. The compact export also contains no duration, so it cannot contribute duration-based identity evidence.
