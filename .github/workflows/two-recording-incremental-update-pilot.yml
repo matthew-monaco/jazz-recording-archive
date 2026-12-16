@@ -1,0 +1,54 @@
+name: Two-recording incremental update pilot
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: incremental-update-pilot
+  cancel-in-progress: false
+
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out incremental pilot branch
+        uses: actions/checkout@v5
+        with:
+          ref: incremental-update-pilot
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Download pinned Jazz Search snapshot
+        run: |
+          set -euo pipefail
+          mkdir -p inputs
+          URL="https://raw.githubusercontent.com/matthew-monaco/jazz-search/d6db067cb5e3c47af7045ea62fffe8648aa658ff/data/jazz.json.gz"
+          curl --fail --location --retry 3 --retry-all-errors --max-time 180 "$URL" -o inputs/jazz.json.gz
+          sha256sum inputs/jazz.json.gz
+
+      - name: Run incremental update tests
+        run: |
+          python -m py_compile scripts/incremental_update_pilot.py
+          python -m unittest discover -s tests -p 'test_incremental_update_pilot.py' -v
+
+      - name: Build two-recording candidate without modifying source archive
+        run: |
+          python scripts/incremental_update_pilot.py \
+            --archive src/data/archive.json \
+            --jazz inputs/jazz.json.gz \
+            --out build-output
+
+      - name: Upload candidate and evidence ledger
+        uses: actions/upload-artifact@v4
+        with:
+          name: two-recording-incremental-update-pilot
+          path: build-output/
+          if-no-files-found: error
+          retention-days: 30
