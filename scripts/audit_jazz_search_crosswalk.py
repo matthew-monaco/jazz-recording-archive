@@ -12,7 +12,7 @@ def norm(value):
     s = s.replace("&", " and ")
     # Jazz Search display names append life dates (e.g. "Charlie Parker 1920-1955"
     # or "Art Blakey 19191990"). Strip those suffixes for person identity comparison.
-    s = re.sub(r"\\b(?:b\\s*)?\\d{4}(?:\\s*[-–/]?\\s*\\d{4})?\\b", " ", s)
+    s = re.sub(r"\b(?:b\s*)?\d{4}(?:\s*[-–/]?\s*\d{4})?\b", " ", s)
     s = re.sub(r"[^a-z0-9]+", " ", s)
     s = re.sub(r"\bthe\b", " ", s)
     return " ".join(s.split())
