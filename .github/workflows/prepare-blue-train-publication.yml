@@ -1,0 +1,63 @@
+name: Prepare Blue Train publication PR
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: read
+
+concurrency:
+  group: prepare-blue-train-publication
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out tested site changes
+        uses: actions/checkout@v5
+        with:
+          ref: blue-train-site-compatibility
+          fetch-depth: 0
+
+      - name: Download verified 23-record candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: three-recording-blue-train-addition
+          path: candidate
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 49778534484
+
+      - name: Install dependencies and verify candidate
+        run: |
+          test -s candidate/three-recording-candidate.json
+          cp candidate/three-recording-candidate.json src/data/archive.json
+          python - <<'PY'
+          import json
+          d=json.load(open("src/data/archive.json", encoding="utf-8"))
+          assert len(d["recordings"]) == 23
+          assert [r["identifiers"]["musicbrainz"] for r in d["recordings"][-3:]] == [
+            "1f1fd94d-35f2-4ca4-8b29-01100caa2a19",
+            "5fd651f1-db8a-4df2-af8e-df19ad378dd0",
+            "b71ad0d1-b475-4f7c-be5e-c7b4e58a6591",
+          ]
+          PY
+          npm install --no-package-lock
+          npm run build
+
+      - name: Create publication branch and pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c publish-blue-train-23
+          git add src/data/archive.json
+          git commit -m "Add three historically distinct Blue Train recordings"
+          git push --force-with-lease origin publish-blue-train-23
+          gh pr create --base main --head publish-blue-train-23 \
+            --title "Add three distinct Blue Train recordings" \
+            --body "Adds the 1957 studio recording and the separate 1961 Stockholm and Helsinki live performances. Preserves the existing 20 archive entries and their order. The three additions retain unknown recording/earliest-release dates pending source review; MusicBrainz release appearances remain candidate evidence. Includes the site display and chronology fixes from the tested compatibility branch. Production deployment occurs only after this PR is merged."
