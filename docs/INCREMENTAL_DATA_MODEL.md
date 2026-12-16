@@ -96,3 +96,12 @@ When `yk=1`, the exported year is taken from the recording's first-release-date 
 The compact export's `al` value is the selected/earliest-dated release title in that crawl. The pilot records it as `candidateReleaseTitle`, not `originalRelease` or `firstIssue`. It lacks the full issue-level evidence needed to establish an original pressing, country, label/catalogue number, or exact first-issue date.
 
 Person names in the compact export may include a life-date suffix. The pilot preserves the exact source label and separately derives a display-only name for readability. It does not create structured birth/death assertions from those labels. The compact export also contains no duration, so it cannot contribute duration-based identity evidence.
+
+
+## Conflict and accumulation pilot
+
+The next isolated test exercises the append-only ledger rule with two source assertions about the same recording and field that disagree. The importer must retain both values, deduplicate a repeated assertion by its deterministic ID, and emit a `conflict_requires_review` item. It must not choose a winner or rewrite the display value.
+
+Assertions carry the stable archive `entityId` in addition to the source record ID. This allows assertions from different sources and source-specific record IDs to be grouped against the same archive entity. The test uses synthetic competing claims; it does not assert that either value is historically correct.
+
+The generated report includes conflict counts and conflict details. The candidate archive remains an additive evidence-only output; nothing is published.
