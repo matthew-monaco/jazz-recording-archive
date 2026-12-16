@@ -13,15 +13,35 @@ BASE = "https://musicbrainz.org/ws/2"
 INC = "artist-credits+isrcs+releases+work-rels+artist-rels+place-rels+event-rels+area-rels"
 
 def names_from_credit(credits):
-    return [((x.get("name") or (x.get("artist") or {}).get("name") or "").strip())
-            for x in credits or [] if (x.get("name") or (x.get("artist") or {}).get("name"))]
+    names = []
+    for item in credits or []:
+        # MusicBrainz artist-credit arrays may interleave artist objects and joinphrase strings.
+        if not isinstance(item, dict):
+            continue
+        artist = item.get("artist") if isinstance(item.get("artist"), dict) else {}
+        name = (item.get("name") or artist.get("name") or "").strip()
+        if name:
+            names.append(name)
+    return names
+
+def normalise_isrcs(values):
+    result = set()
+    for item in values or []:
+        value = item.get("id") if isinstance(item, dict) else item if isinstance(item, str) else None
+        if value:
+            result.add(value)
+    return sorted(result)
 
 def simplify(data):
     relations = data.get("relations") or []
     people, places, works, dates = [], [], [], set()
     for rel in relations:
+        if not isinstance(rel, dict):
+            continue
         typ = rel.get("type", "")
         target = rel.get("artist") or rel.get("place") or rel.get("work") or rel.get("event") or {}
+        if not isinstance(target, dict):
+            target = {}
         name = target.get("name") or target.get("title")
         if name:
             row = {"type": typ, "name": name, "attributes": rel.get("attributes", [])}
@@ -35,11 +55,13 @@ def simplify(data):
                 dates.add(attr[:10])
     releases = []
     for rel in data.get("releases") or []:
+        if not isinstance(rel, dict):
+            continue
         releases.append({
             "id": rel.get("id"), "title": rel.get("title"),
             "date": rel.get("date"), "country": rel.get("country"),
             "status": rel.get("status"),
-            "labelInfo": [{"label": (x.get("label") or {}).get("name"), "catalogNumber": x.get("catalog-number")} for x in rel.get("label-info") or []],
+            "labelInfo": [{"label": ((x.get("label") or {}).get("name") if isinstance(x.get("label"), dict) else None), "catalogNumber": x.get("catalog-number")} for x in rel.get("label-info") or [] if isinstance(x, dict)],
             "releaseGroupId": (rel.get("release-group") or {}).get("id"),
             "media": [{
                 "format": medium.get("format"),
@@ -55,7 +77,7 @@ def simplify(data):
         "disambiguation": data.get("disambiguation"),
         "lengthMs": data.get("length"),
         "artistCredits": names_from_credit(data.get("artist-credit")),
-        "isrcs": sorted({x.get("id") for x in data.get("isrcs") or [] if x.get("id")}),
+        "isrcs": normalise_isrcs(data.get("isrcs")),
         "releases": releases,
         "performerAndArtistRelations": people,
         "workRelations": works,
