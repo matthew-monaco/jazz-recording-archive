@@ -120,7 +120,7 @@ def audit(archive, jazz, spotify):
         pool = list(by_title.get(target["title_norm"], []))
         exact = by_id.get(mbid)
         if exact and all(x["mbid"] != mbid for x in pool):
-            pool.append(exact)
+            pool.append(candidate_view(exact, names))
         scored = []
         for c in pool:
             c = dict(c)
