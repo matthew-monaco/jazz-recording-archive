@@ -22,7 +22,7 @@ jobs:
       - name: Compile and test schema preflight
         run: |
           python -m py_compile scripts/check_musicbrainz_dump_schema.py
-          python -m unittest tests.test_check_musicbrainz_dump_schema -v
+          python -m unittest discover -s tests -p 'test_check_musicbrainz_dump_schema.py' -v
       - name: Validate import shell script
         run: bash -n scripts/import_musicbrainz_core.sh
       - name: Validate SQL and pinned source references
