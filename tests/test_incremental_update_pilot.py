@@ -41,7 +41,7 @@ class IncrementalUpdateTests(unittest.TestCase):
         jazz = {"names":["Duke Ellington"],"recs":[{"i":"other-mbid","t":"Ko-Ko","a":[0]}]}
         candidate, assertions, report = build(self.archive, jazz)
         self.assertEqual(report["updated"], [])
-        self.assertEqual(report["missingExactId"], ["I Know You Know","Ko-Ko"])
+        self.assertEqual(report["missingExactId"], ["Ko-Ko","I Know You Know"])
         self.assertEqual(assertions, [])
 
 if __name__ == "__main__":
