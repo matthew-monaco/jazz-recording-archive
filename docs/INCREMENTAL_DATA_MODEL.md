@@ -77,3 +77,11 @@ The first crosswalk workflow deliberately stops before steps 2, 5, and 9: it is 
 - Corrections are traceable; conflicting historical claims are not erased.
 - A new importer can coexist with the old one until it proves itself.
 - SQLite can be replaced by PostgreSQL or another engine later because the evidence ledger and entity model are not tied to one database engine.
+
+## First incremental pilot
+
+The two-recording pilot is deliberately limited to Ko-Ko and I Know You Know, which the crosswalk identified by exact MusicBrainz recording ID. It uses the pinned Jazz Search compact snapshot and never searches by title alone.
+
+The pilot writes three review artifacts: a candidate archive export, a JSONL file of deterministic source assertions, and a report. It adds Jazz Search evidence under an additive `externalEvidence.jazzSearch` property and appends a source reference. It does not replace existing credits, recording dates, release appearances, identifiers, or stable archive IDs. Assertions are marked `source_assertion_not_reviewed`; they are not silently promoted to verified facts.
+
+The import is idempotent for the same pinned snapshot: the same evidence entry and assertion IDs are generated on repeat runs. The workflow has read-only repository permissions, does not commit the candidate, and does not deploy. A successful pilot demonstrates safe evidence ingestion, not approval to publish the candidate.
