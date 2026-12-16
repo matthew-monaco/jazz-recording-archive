@@ -1,0 +1,57 @@
+name: Offline Jazz Search crosswalk audit
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: offline-jazz-search-crosswalk
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out audit branch
+        uses: actions/checkout@v4
+        with:
+          ref: offline-jazz-search-audit
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download pinned Jazz Search snapshot
+        run: |
+          set -euo pipefail
+          mkdir -p inputs
+          BASE="https://raw.githubusercontent.com/matthew-monaco/jazz-search/d6db067cb5e3c47af7045ea62fffe8648aa658ff/data"
+          curl --fail --location --retry 3 --retry-all-errors --max-time 180 "$BASE/jazz.json.gz" -o inputs/jazz.json.gz
+          curl --fail --location --retry 3 --retry-all-errors --max-time 180 "$BASE/spotify.json.gz" -o inputs/spotify.json.gz
+          sha256sum inputs/*.gz
+          ls -lh inputs/
+
+      - name: Run crosswalk tests
+        run: |
+          python -m py_compile scripts/audit_jazz_search_crosswalk.py
+          python -m unittest discover -s tests -p 'test_jazz_search_crosswalk.py' -v
+
+      - name: Audit existing archive without modifying it
+        run: |
+          python scripts/audit_jazz_search_crosswalk.py \
+            --archive src/data/archive.json \
+            --jazz inputs/jazz.json.gz \
+            --spotify inputs/spotify.json.gz \
+            --out build-output
+
+      - name: Upload audit reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: offline-jazz-search-crosswalk-report
+          path: build-output/
+          if-no-files-found: error
+          retention-days: 30
