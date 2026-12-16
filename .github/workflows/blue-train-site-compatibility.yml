@@ -1,0 +1,60 @@
+name: Blue Train site compatibility check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: blue-train-site-compatibility
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out isolated compatibility branch
+        uses: actions/checkout@v5
+        with:
+          ref: blue-train-site-compatibility
+
+      - name: Download successful three-recording candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: three-recording-blue-train-addition
+          path: candidate
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 49778534484
+
+      - name: Replace data only in temporary build workspace
+        run: |
+          test -s candidate/three-recording-candidate.json
+          cp candidate/three-recording-candidate.json src/data/archive.json
+          python - <<'PY'
+          import json
+          data=json.load(open("src/data/archive.json", encoding="utf-8"))
+          assert len(data["recordings"]) == 23
+          ids=[r["identifiers"]["musicbrainz"] for r in data["recordings"][-3:]]
+          assert ids == [
+            "1f1fd94d-35f2-4ca4-8b29-01100caa2a19",
+            "5fd651f1-db8a-4df2-af8e-df19ad378dd0",
+            "b71ad0d1-b475-4f7c-be5e-c7b4e58a6591",
+          ]
+          print("Candidate verified: 23 recordings; 3 Blue Train identities.")
+          PY
+
+      - name: Install and build site
+        run: |
+          npm ci
+          npm run build
+
+      - name: Upload preview build
+        uses: actions/upload-artifact@v4
+        with:
+          name: blue-train-site-preview
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
