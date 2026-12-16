@@ -1,22 +1,20 @@
 import unittest
-from scripts.incremental_update_pilot import build, make_assertions
+from scripts.incremental_update_pilot import build, make_assertions, evidence_view
 
 class IncrementalUpdateTests(unittest.TestCase):
     def setUp(self):
-        self.archive = {
-            "recordings": [
-                {"id":"stable-1","title":"Ko-Ko","identifiers":{"musicbrainz":"mbid-1"},
-                 "credits":[{"role":"artist_credit","creditedAs":"Duke Ellington"}],
-                 "recordingDate":{"status":"unknown"},"releases":[{"title":"Original"}],"sources":[{"source":"Existing"}]},
-                {"id":"stable-2","title":"I Know You Know","identifiers":{"musicbrainz":"mbid-2"},
-                 "credits":[],"recordingDate":{"status":"unknown"},"releases":[]},
-                {"id":"untouched","title":"Other","identifiers":{"musicbrainz":"mbid-3"}}
-            ]
-        }
-        self.jazz = {"names":["Duke Ellington","Esperanza Spalding","John McLean"],
+        self.archive = {"recordings": [
+            {"id":"stable-1","title":"Ko-Ko","identifiers":{"musicbrainz":"mbid-1"},
+             "credits":[{"role":"artist_credit","creditedAs":"Duke Ellington"}],
+             "recordingDate":{"status":"unknown"},"releases":[{"title":"Original"}],"sources":[{"source":"Existing"}]},
+            {"id":"stable-2","title":"I Know You Know","identifiers":{"musicbrainz":"mbid-2"},
+             "credits":[],"recordingDate":{"status":"unknown"},"releases":[]},
+            {"id":"untouched","title":"Other","identifiers":{"musicbrainz":"mbid-3"}}
+        ]}
+        self.jazz = {"names":["Duke Ellington (1899–1974)","Esperanza Spalding (1984–)","John McLean (1952–)"],
                      "recs":[
-                         {"i":"mbid-1","t":"Ko-Ko","al":"Ellington at Newport","a":[0],"p":[[0,"piano"]],"c":[0],"x":["USABC123"]},
-                         {"i":"mbid-2","t":"I Know You Know","al":"Junjo","a":[1],"p":[[1,"bass"]],"l":[2],"y":"2006","yk":"release"},
+                         {"i":"mbid-1","t":"Ko-Ko","al":"Ellington at Newport","a":[0],"p":[[0,"piano",0]],"c":[0],"x":["USABC123"],"y":"1956","yk":0},
+                         {"i":"mbid-2","t":"I Know You Know","al":"Junjo","a":[1],"p":[[1,"bass",0]],"l":[2],"y":"2006","yk":1},
                      ]}
 
     def test_only_exact_ids_and_preserve_existing(self):
@@ -39,10 +37,35 @@ class IncrementalUpdateTests(unittest.TestCase):
 
     def test_missing_exact_id_does_not_fuzzy_match(self):
         jazz = {"names":["Duke Ellington"],"recs":[{"i":"other-mbid","t":"Ko-Ko","a":[0]}]}
-        candidate, assertions, report = build(self.archive, jazz)
+        _, assertions, report = build(self.archive, jazz)
         self.assertEqual(report["updated"], [])
         self.assertEqual(report["missingExactId"], ["Ko-Ko","I Know You Know"])
         self.assertEqual(assertions, [])
+
+    def test_release_year_fallback_never_becomes_recording_date(self):
+        ev = evidence_view(self.jazz["recs"][1], self.jazz["names"])
+        self.assertEqual(ev["yearSemantics"], "release_year_fallback")
+        fields = {a["field"]: a for a in make_assertions(ev)}
+        self.assertIn("releaseYearFallback", fields)
+        self.assertNotIn("recordingSessionYear", fields)
+        self.assertNotIn("recordingDate", fields)
+        self.assertIn("candidateReleaseTitle", fields)
+        self.assertNotIn("originalRelease", fields)
+
+    def test_session_year_is_year_precision_and_unreviewed(self):
+        ev = evidence_view(self.jazz["recs"][0], self.jazz["names"])
+        fields = {a["field"]: a for a in make_assertions(ev)}
+        self.assertEqual(fields["recordingSessionYear"]["value"], "1956")
+        self.assertIn("year precision only", fields["recordingSessionYear"]["meaning"])
+        self.assertEqual(fields["recordingSessionYear"]["status"], "source_assertion_not_reviewed")
+
+    def test_life_date_labels_are_not_structured_person_dates(self):
+        ev = evidence_view(self.jazz["recs"][0], self.jazz["names"])
+        self.assertEqual(ev["artistLabels"][0]["displayName"], "Duke Ellington")
+        self.assertEqual(ev["artistLabels"][0]["lifeDateLabel"], "1899–1974")
+        fields = {a["field"] for a in make_assertions(ev)}
+        self.assertNotIn("birthDate", fields)
+        self.assertNotIn("deathDate", fields)
 
 if __name__ == "__main__":
     unittest.main()
