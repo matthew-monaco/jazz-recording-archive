@@ -6,7 +6,7 @@ Use the official MusicBrainz **PostgreSQL full core dump**, not per-recording AP
 
 Use the MIT-licensed [musicbrainz-database-setup](https://github.com/rafacm/musicbrainz-database-setup) CLI to download, checksum-verify, create the upstream schema and stream every core table into PostgreSQL with COPY FROM STDIN. Pin the importer to commit 2feec60638f371f1a2fbcd544df5a4db02c5f2f2 and the MusicBrainz Server SQL to v-2026-05-11.1-schema-change (schema sequence 31) for reproducibility.
 
-This is an external dependency, not copied code. Its repository is MIT-licensed. GitHub showed 42 workflow runs at the time of review and the latest run was successful, but the latest source commit was 2026-04-30 and the README still lists schema-sequence cross-checking as forthcoming. The wrapper in this repository therefore checks the dump's SCHEMA_SEQUENCE before running the import. Re-review the dependency and update both pins deliberately when refreshing.
+This is an external dependency, not copied code. Its repository is MIT-licensed. GitHub showed 42 workflow runs at the time of review and the latest run was successful, but the latest source commit was 2026-04-30 and the README still lists schema-sequence cross-checking as forthcoming. The wrapper in this repository therefore checks the dump's SCHEMA_SEQUENCE before running the import. The importer code predates schema 31, so compatibility with the schema-31 full dump is **not yet proven**. The preflight catches a dump/SQL sequence mismatch, but it does not prove that the third-party importer handles every schema-31 table. Run a small integration check if a suitable fixture becomes available; otherwise treat the first full import as a guarded compatibility test and do not point it at an existing database. If it fails, fall back to the official MusicBrainz Server `admin/InitDb.pl` import procedure rather than patching around unexplained errors. Re-review the dependency and update both pins deliberately when refreshing.
 
 ## Why this route
 
@@ -96,4 +96,4 @@ Do not treat every returned link as an automatically confirmed archive match. Va
 5. Write source assertions into the existing evidence model. Keep source values and conflicts; do not auto-promote session dates or original issue dates.
 6. Only then add targeted historical sources for the gaps MusicBrainz cannot settle.
 
-No site deployment or archive data changes are part of the bulk import.
+The validation workflow checks only the wrapper's syntax and preflight tests; it does **not** validate the third-party importer's compatibility with the full schema-31 dump. No site deployment or archive data changes are part of this PR.
