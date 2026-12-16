@@ -1,0 +1,35 @@
+name: Validate bulk MusicBrainz pipeline
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out pipeline branch
+        uses: actions/checkout@v5
+        with:
+          ref: bulk-musicbrainz-source-pipeline
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Compile and test schema preflight
+        run: |
+          python -m py_compile scripts/check_musicbrainz_dump_schema.py
+          python -m unittest tests.test_check_musicbrainz_dump_schema -v
+      - name: Validate import shell script
+        run: bash -n scripts/import_musicbrainz_core.sh
+      - name: Validate SQL and pinned source references
+        run: |
+          grep -q "7e41ef12-a124-4324-afdb-fdbae687a89c" database/queries/musicbrainz_spotify_recording_links.sql
+          grep -q "2feec60638f371f1a2fbcd544df5a4db02c5f2f2" scripts/import_musicbrainz_core.sh
+          grep -q "v-2026-05-11.1-schema-change" scripts/import_musicbrainz_core.sh
+          echo "SQL relationship ID and pinned importer/schema references present."
+      - name: Confirm no production archive changes
+        run: |
+          git diff --exit-code origin/main -- src/data/archive.json src/App.tsx
