@@ -26,6 +26,7 @@ class IncrementalUpdateTests(unittest.TestCase):
         self.assertEqual(koko["releases"], self.archive["recordings"][0]["releases"])
         self.assertEqual(len(koko["externalEvidence"]["jazzSearch"]), 1)
         self.assertTrue(report["onlyExactMusicBrainzIdsUsed"])
+        self.assertTrue(all(a["entityId"] in {"stable-1", "stable-2"} for a in assertions))
 
     def test_idempotent_evidence_and_assertions(self):
         first, assertions, _ = build(self.archive, self.jazz)
@@ -97,6 +98,14 @@ class IncrementalUpdateTests(unittest.TestCase):
         self.assertEqual(twice, once)
         self.assertEqual(conflicts_once, conflicts_twice)
         self.assertEqual(len(conflicts_twice), 1)
+
+
+    def test_conflicting_duplicate_assertion_id_is_rejected(self):
+        claim = {"assertionId":"same-id","entityType":"recording","entityId":"r1",
+                 "field":"title","value":"Version A"}
+        altered = dict(claim, value="Version B")
+        with self.assertRaises(ValueError):
+            accumulate_assertions([claim], [altered])
 
 if __name__ == "__main__":
     unittest.main()
