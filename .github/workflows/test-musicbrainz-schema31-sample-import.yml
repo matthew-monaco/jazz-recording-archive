@@ -37,8 +37,10 @@ jobs:
       MB_SCHEMA_REF: v-2026-09-21.0
       MB_SETUP_REF: 2feec60638f371f1a2fbcd544df5a4db02c5f2f2
     steps:
-      - name: Check out pipeline branch
+      - name: Check out pipeline branch and base branch for integrity comparison
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - name: Install system tools
         run: |
           sudo apt-get update
