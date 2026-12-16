@@ -1,0 +1,30 @@
+name: Test recording identity helpers
+
+on:
+  push:
+    branches:
+      - historical-recording-identity
+    paths:
+      - "scripts/recording_identity.py"
+      - "tests/test_recording_identity.py"
+      - ".github/workflows/test-recording-identity.yml"
+  pull_request:
+    paths:
+      - "scripts/recording_identity.py"
+      - "tests/test_recording_identity.py"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run recording identity tests
+        run: python -m unittest discover -s tests -p "test_recording_identity.py" -v
+      - name: Compile Python modules
+        run: python -m py_compile scripts/recording_identity.py scripts/build_recording_pilot.py

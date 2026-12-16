@@ -19,6 +19,24 @@ The pilot deliberately leaves recording/session dates unknown unless supported b
 
 The workflow writes only a GitHub Actions artifact. It does not modify src/data/archive.json, commit generated data, or deploy the website.
 
+## Recording identity and fuzzy duration matching
+
+Duration is a first-class comparison signal, but never a unique identifier. The helper
+scripts/recording_identity.py compares durations with tolerant bands: up to 2 seconds
+is very strong similarity, 3-5 seconds is plausible, 6-10 seconds is weak, and larger
+differences are generally dissimilar. Preserve each source's raw duration rather than
+overwriting it with a normalized value.
+
+Duplicate review also considers title, shared ISRCs, performer overlap and recording
+dates. A conflicting documented session date is evidence against merging. Similar
+duration alone never authorizes a merge. The tool emits an explainable candidate
+verdict and keeps automatic merging disabled.
+
+The seed-matching stage must not choose one of several near-tied title/artist matches.
+Such a seed remains unresolved until a specific historical recording is established
+using session, original-release, personnel and other source evidence. A generic
+title/artist query is not a historical identity.
+
 ## Stage 2: bulk snapshot feasibility and ETL
 
 The long-term pipeline should use MusicBrainz JSON data dumps as its bulk source, with streaming decompression and joins between artist, release, recording and work entities. Jazz-search's tag list and artist-ranking method are retained for discovery, but release appearances and recording identity must remain distinct.
