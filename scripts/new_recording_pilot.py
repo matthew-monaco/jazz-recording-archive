@@ -7,7 +7,7 @@ created as needs_review with no inferred session date or original release.
 """
 import argparse, gzip, json, re, uuid
 from pathlib import Path
-from scripts.incremental_update_pilot import SNAPSHOT, SOURCE, evidence_view, make_assertions
+from incremental_update_pilot import SNAPSHOT, SOURCE, evidence_view, make_assertions
 
 NAMESPACE = uuid.UUID("0a5ec1d2-bf4a-4a63-8db9-95c6b5b4a2d1")
 
