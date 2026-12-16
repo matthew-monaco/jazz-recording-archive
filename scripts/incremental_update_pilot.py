@@ -15,7 +15,7 @@ from pathlib import Path
 TARGET_TITLES = {"Ko-Ko", "I Know You Know"}
 SOURCE = "Jazz Search compact export"
 SNAPSHOT = "d6db067cb5e3c47af7045ea62fffe8648aa658ff"
-YEAR_IS_SESSION = 0
+YEAR_HAS_RECORD_RELATION_CLUE = 0
 YEAR_IS_RELEASE_FALLBACK = 1
 
 def load_gzip(path):
@@ -49,7 +49,7 @@ def evidence_view(rec, names):
     basis = rec.get("yk")
     if year is None:
         year_semantics = "unknown"
-    elif basis == YEAR_IS_SESSION:
+    elif basis == YEAR_HAS_RECORD_RELATION_CLUE:
         year_semantics = "recording_related_year_clue"
     elif basis == YEAR_IS_RELEASE_FALLBACK:
         year_semantics = "release_year_fallback"
@@ -101,7 +101,7 @@ def make_assertions(evidence):
         "A selected release appearance in the source export; not evidence of the original or earliest issue.")
     year = evidence.get("yearValue")
     semantics = evidence.get("yearSemantics")
-    if year is not None and semantics == "session_year_assertion":
+    if year is not None and semantics == "recording_related_year_clue":
         add("recordingRelatedYearClue", year,
             "Year derived from a MusicBrainz relation whose type contains record; clue only, year precision, not a verified session date.")
     elif year is not None and semantics == "release_year_fallback":
