@@ -31,7 +31,7 @@ function sortDateValue(r: Recording): number | null {
   const note = r.recordingDate?.note || ''
   // A release-year fallback is not a recording date and must not drive chronology.
   if (r.recordingDate?.status === 'unknown' || /release (?:entry|year)|not a verified recording/i.test(note)) return null
-  const known = r.recordingDate?.display?.match(/^(\\d{4})/)?.[1]
+  const known = r.recordingDate?.display?.match(/^(\d{4})/)?.[1]
   return known ? Number(known) : null
 }
 function dateLabel(date?: Recording['recordingDate']): string {
