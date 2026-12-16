@@ -12,7 +12,7 @@ from scripts.incremental_update_pilot import SNAPSHOT, SOURCE, evidence_view, ma
 NAMESPACE = uuid.UUID("0a5ec1d2-bf4a-4a63-8db9-95c6b5b4a2d1")
 
 def norm(value):
-    value = re.sub(r"\\s*\\([^)]*\\d{4}[^)]*\\)\\s*$", "", value or "")
+    value = re.sub(r"\s*\([^)]*\d{4}[^)]*\)\s*$", "", value or "")
     return re.sub(r"[^a-z0-9]+", " ", value.casefold()).strip()
 
 def unknown_date(note):
