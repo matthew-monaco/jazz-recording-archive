@@ -48,7 +48,7 @@ jobs:
 
       - name: Install and build site
         run: |
-          npm ci
+          npm install --no-package-lock
           npm run build
 
       - name: Upload preview build
