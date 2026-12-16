@@ -30,13 +30,13 @@ The importer project's current reference guide estimates:
 - roughly 100–160 GB for the resulting PostgreSQL database after indexes;
 - 8 GB for the PostgreSQL container and 16 GB total RAM recommended when running the client and database on one machine.
 
-Check available disk before starting. GitHub-hosted runners are not the right place for this full import. Use Docker PostgreSQL 16+ with a persistent volume. Keep the dump files so the import is reproducible and resumable at the download stage.
+Check available disk before starting. GitHub-hosted runners are not the right place for this full import. Use Docker PostgreSQL 18 with a persistent volume. The pinned MusicBrainz schema-31 release requires PostgreSQL 18; the importer project's generic PostgreSQL 16+ statement is not sufficient for this specific upstream schema. Keep the dump files so the import is reproducible and resumable at the download stage.
 
 The importer currently performs a full snapshot import. For a future snapshot, create a **fresh database** and import there; do not assume re-running run refreshes an existing database. The importer records imported archive names, and its normal end-to-end command does not expose the force-reimport option. Do not drop or overwrite the previous database until the new snapshot has passed validation.
 
 ## First import
 
-Requirements: Docker, a PostgreSQL 16+ instance, psql, Python 3.11+, uv/uvx, curl, and enough free disk for the dump and database.
+Requirements: Docker, a PostgreSQL 18 instance, psql, Python 3.11+, uv/uvx, curl, and enough free disk for the dump and database.
 
 1. Create a fresh PostgreSQL database and persistent Docker volume. Do not point the importer at the archive's production database unless it is intentionally the same database and the musicbrainz schema does not already exist.
 2. Set MB_DATABASE_URL to the connection URL for that empty database.
@@ -47,6 +47,7 @@ Requirements: Docker, a PostgreSQL 16+ instance, psql, Python 3.11+, uv/uvx, cur
     bash scripts/import_musicbrainz_core.sh
 
 The script:
+- checks that the target PostgreSQL server is version 18 or later;
 - resolves the current full-export snapshot;
 - downloads the core archive with the import tool's SHA-256 verification;
 - checks that SCHEMA_SEQUENCE is 31 before PostgreSQL schema creation/import;
