@@ -1,35 +1,77 @@
 #!/usr/bin/env python3
-"""Build a non-destructive incremental-update candidate for two exact-ID records."""
-import argparse, gzip, hashlib, json
+"""Build a non-destructive incremental-update candidate for two exact-ID records.
+
+Jazz Search's compact export is discovery/enrichment evidence, not historical
+proof. In particular, its year may be a release-year fallback and its album
+field is a selected release appearance, not proof of the first issue.
+"""
+import argparse
+import gzip
+import hashlib
+import json
+import re
 from pathlib import Path
 
 TARGET_TITLES = {"Ko-Ko", "I Know You Know"}
 SOURCE = "Jazz Search compact export"
 SNAPSHOT = "d6db067cb5e3c47af7045ea62fffe8648aa658ff"
+YEAR_IS_SESSION = 0
+YEAR_IS_RELEASE_FALLBACK = 1
 
 def load_gzip(path):
     with gzip.open(path, "rt", encoding="utf-8") as f:
         return json.load(f)
 
-def person_names(indices, names):
+def display_labels(indices, names):
     return [names[i] for i in indices if isinstance(i, int) and 0 <= i < len(names)]
 
+def person_label(label):
+    """Split display-only life-date suffix without asserting structured life dates."""
+    match = re.match(r"^(.*?)\\s+\\(([^()]*(?:\\d{4}|b\\.).*?)\\)$", label)
+    if not match:
+        return {"displayLabel": label, "displayName": label, "lifeDateLabel": None}
+    return {"displayLabel": label, "displayName": match.group(1).strip(),
+            "lifeDateLabel": match.group(2).strip()}
+
 def evidence_view(rec, names):
-    performers = []
+    performer_credits = []
     for item in rec.get("p", []):
         if isinstance(item, list) and item and isinstance(item[0], int) and 0 <= item[0] < len(names):
-            performers.append({"name": names[item[0]], "sourceRoleData": item[1:]})
+            performer_credits.append({
+                **person_label(names[item[0]]),
+                "roleOrInstrument": item[1] if len(item) > 1 else None,
+                "sourceFlag": item[2] if len(item) > 2 else None,
+            })
+    artists = [person_label(x) for x in display_labels(rec.get("a", []), names)]
+    composers = [person_label(x) for x in display_labels(rec.get("c", []), names)]
+    lyricists = [person_label(x) for x in display_labels(rec.get("l", []), names)]
+    year = rec.get("y")
+    basis = rec.get("yk")
+    if year is None:
+        year_semantics = "unknown"
+    elif basis == YEAR_IS_SESSION:
+        year_semantics = "session_year_assertion"
+    elif basis == YEAR_IS_RELEASE_FALLBACK:
+        year_semantics = "release_year_fallback"
+    else:
+        year_semantics = "unclassified_year_do_not_display_as_recording_date"
     return {
         "musicbrainzRecordingId": rec.get("i"),
         "title": rec.get("t"),
-        "album": rec.get("al"),
-        "year": rec.get("y"),
-        "yearBasis": rec.get("yk"),
-        "artists": person_names(rec.get("a", []), names),
-        "performers": performers,
-        "composers": person_names(rec.get("c", []), names),
-        "lyricists": person_names(rec.get("l", []), names),
+        "candidateReleaseTitle": rec.get("al"),
+        "yearValue": year,
+        "yearBasisCode": basis,
+        "yearSemantics": year_semantics,
+        "artistLabels": artists,
+        "performerCredits": performer_credits,
+        "composerLabels": composers,
+        "lyricistLabels": lyricists,
         "isrcs": list(rec.get("x") or []),
+        "limitations": [
+            "Compact export does not provide complete release appearances or original-issue proof.",
+            "Person life-date suffixes are display labels only; they are not structured birth/death assertions.",
+            "No duration is present in this compact export."
+        ]
     }
 
 def assertion_id(mbid, field, value):
@@ -37,22 +79,39 @@ def assertion_id(mbid, field, value):
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 def make_assertions(evidence):
+    mbid = evidence["musicbrainzRecordingId"]
     assertions = []
-    for field in ("title", "album", "year", "yearBasis", "artists", "performers", "composers", "lyricists", "isrcs"):
-        value = evidence.get(field)
+    def add(field, value, meaning, status="source_assertion_not_reviewed"):
         if value is None or value == [] or value == "":
-            continue
+            return
         assertions.append({
-            "assertionId": assertion_id(evidence["musicbrainzRecordingId"], field, value),
+            "assertionId": assertion_id(mbid, field, value),
             "entityType": "recording",
             "source": SOURCE,
             "sourceSnapshot": SNAPSHOT,
-            "sourceRecordId": evidence["musicbrainzRecordingId"],
-            "sourceUrl": "https://musicbrainz.org/recording/" + evidence["musicbrainzRecordingId"],
+            "sourceRecordId": mbid,
+            "sourceUrl": "https://musicbrainz.org/recording/" + mbid,
             "field": field,
             "value": value,
-            "status": "source_assertion_not_reviewed",
+            "meaning": meaning,
+            "status": status,
         })
+    add("sourceTitle", evidence.get("title"), "Recording title as represented in the source export.")
+    add("candidateReleaseTitle", evidence.get("candidateReleaseTitle"),
+        "A selected release appearance in the source export; not evidence of the original or earliest issue.")
+    year = evidence.get("yearValue")
+    semantics = evidence.get("yearSemantics")
+    if year is not None and semantics == "session_year_assertion":
+        add("recordingSessionYear", year,
+            "Year classified by Jazz Search as a session-date-derived year; year precision only, source assertion unreviewed.")
+    elif year is not None and semantics == "release_year_fallback":
+        add("releaseYearFallback", year,
+            "Release-year fallback only; must not be used or displayed as the recording/session date.")
+    elif year is not None:
+        add("unclassifiedSourceYear", {"value": year, "basisCode": evidence.get("yearBasisCode")},
+            "Unclassified year; do not treat as recording date or original release date.")
+    for field in ("artistLabels", "performerCredits", "composerLabels", "lyricistLabels", "isrcs"):
+        add(field, evidence.get(field), "Source credit/identifier data; not independently reviewed.")
     return assertions
 
 def build(archive, jazz):
@@ -61,6 +120,7 @@ def build(archive, jazz):
     candidate = json.loads(json.dumps(archive))
     original_ids = [r.get("id") for r in archive.get("recordings", [])]
     assertions, updated, missing = [], [], []
+    semantics_counts = {"session_year_assertion": 0, "release_year_fallback": 0, "unknown_or_unclassified": 0}
     for record in candidate.get("recordings", []):
         if record.get("title") not in TARGET_TITLES:
             continue
@@ -70,7 +130,6 @@ def build(archive, jazz):
             missing.append(record.get("title"))
             continue
         evidence = evidence_view(source_rec, names)
-        # Exact source ID is required. Do not select a title/artist candidate.
         if evidence["musicbrainzRecordingId"] != mbid:
             missing.append(record.get("title"))
             continue
@@ -85,22 +144,31 @@ def build(archive, jazz):
             "sourceId": mbid,
             "url": "https://musicbrainz.org/recording/" + mbid,
             "snapshot": SNAPSHOT,
-            "note": "Compact discovery/enrichment evidence only; not independent proof of historical session or first issue."
+            "note": "Compact discovery/enrichment evidence only; not independent proof of session date, first issue, or complete credits."
         }
         if source_entry not in record["sources"]:
             record["sources"].append(source_entry)
         assertions.extend(make_assertions(evidence))
+        if evidence["yearSemantics"] in semantics_counts:
+            semantics_counts[evidence["yearSemantics"]] += 1
+        else:
+            semantics_counts["unknown_or_unclassified"] += 1
         updated.append(record.get("title"))
     if [r.get("id") for r in candidate.get("recordings", [])] != original_ids:
         raise ValueError("Stable recording IDs/order changed")
     if len(candidate.get("recordings", [])) != len(archive.get("recordings", [])):
         raise ValueError("Recording count changed")
-    return candidate, assertions, {"targetTitles": sorted(TARGET_TITLES), "updated": updated, "missingExactId": missing,
-                                   "recordingsBefore": len(archive.get("recordings", [])),
-                                   "recordingsAfter": len(candidate.get("recordings", [])),
-                                   "stableIdsPreserved": True, "creditsOverwritten": False,
-                                   "datesOverwritten": False, "releasesOverwritten": False,
-                                   "onlyExactMusicBrainzIdsUsed": True}
+    report = {
+        "targetTitles": sorted(TARGET_TITLES), "updated": updated, "missingExactId": missing,
+        "recordingsBefore": len(archive.get("recordings", [])),
+        "recordingsAfter": len(candidate.get("recordings", [])),
+        "stableIdsPreserved": True, "creditsOverwritten": False,
+        "datesOverwritten": False, "releasesOverwritten": False,
+        "onlyExactMusicBrainzIdsUsed": True, "yearSemanticsCounts": semantics_counts,
+        "releaseTitlesAreCandidatesOnly": True,
+        "personLifeDatesAreDisplayLabelsOnly": True,
+    }
+    return candidate, assertions, report
 
 def main():
     ap = argparse.ArgumentParser()
@@ -115,7 +183,7 @@ def main():
     (out / "incremental-candidate.json").write_text(json.dumps(candidate, indent=2, ensure_ascii=False), encoding="utf-8")
     with (out / "source-assertions.jsonl").open("w", encoding="utf-8") as f:
         for assertion in assertions:
-            f.write(json.dumps(assertion, ensure_ascii=False, sort_keys=True) + "\n")
+            f.write(json.dumps(assertion, ensure_ascii=False, sort_keys=True) + "\\n")
     report.update({"assertionCount": len(assertions), "archiveModified": False, "deployed": False})
     (out / "incremental-update-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2))
