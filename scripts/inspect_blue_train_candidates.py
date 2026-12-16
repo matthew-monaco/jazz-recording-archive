@@ -10,7 +10,7 @@ CANDIDATES = [
     "b71ad0d1-b475-4f7c-be5e-c7b4e58a6591",
 ]
 BASE = "https://musicbrainz.org/ws/2"
-INC = "artists+artist-credits+isrcs+releases+work-rels+artist-rels+recording-level-rels+place-rels"
+INC = "artist-credits+isrcs+releases+release-groups+media+labels+work-rels+artist-rels+recording-level-rels+place-rels"
 
 def names_from_credit(credits):
     return [((x.get("name") or (x.get("artist") or {}).get("name") or "").strip())
@@ -39,6 +39,7 @@ def simplify(data):
             "id": rel.get("id"), "title": rel.get("title"),
             "date": rel.get("date"), "country": rel.get("country"),
             "status": rel.get("status"),
+            "labelInfo": [{"label": (x.get("label") or {}).get("name"), "catalogNumber": x.get("catalog-number")} for x in rel.get("label-info") or []],
             "releaseGroupId": (rel.get("release-group") or {}).get("id"),
             "media": [{
                 "format": medium.get("format"),
