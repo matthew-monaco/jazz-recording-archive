@@ -56,8 +56,8 @@ class IncrementalUpdateTests(unittest.TestCase):
         ev = evidence_view(self.jazz["recs"][0], self.jazz["names"])
         fields = {a["field"]: a for a in make_assertions(ev)}
         self.assertEqual(fields["recordingRelatedYearClue"]["value"], "1956")
-        self.assertIn("clue only", fields["recordingSessionYear"]["meaning"])
-        self.assertEqual(fields["recordingSessionYear"]["status"], "source_assertion_not_reviewed")
+        self.assertIn("clue only", fields["recordingRelatedYearClue"]["meaning"])
+        self.assertEqual(fields["recordingRelatedYearClue"]["status"], "source_assertion_not_reviewed")
 
     def test_life_date_labels_are_not_structured_person_dates(self):
         ev = evidence_view(self.jazz["recs"][0], self.jazz["names"])
