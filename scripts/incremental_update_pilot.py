@@ -27,7 +27,7 @@ def display_labels(indices, names):
 
 def person_label(label):
     """Split display-only life-date suffix without asserting structured life dates."""
-    match = re.match(r"^(.*?)\\s+\\(([^()]*(?:\\d{4}|b\\.).*?)\\)$", label)
+    match = re.match(r"^(.*?)\s+\(([^()]*(?:\d{4}|b\.).*?)\)$", label)
     if not match:
         return {"displayLabel": label, "displayName": label, "lifeDateLabel": None}
     return {"displayLabel": label, "displayName": match.group(1).strip(),
@@ -120,7 +120,7 @@ def build(archive, jazz):
     candidate = json.loads(json.dumps(archive))
     original_ids = [r.get("id") for r in archive.get("recordings", [])]
     assertions, updated, missing = [], [], []
-    semantics_counts = {"session_year_assertion": 0, "release_year_fallback": 0, "unknown_or_unclassified": 0}
+    semantics_counts = {"recording_related_year_clue": 0, "release_year_fallback": 0, "unknown_or_unclassified": 0}
     for record in candidate.get("recordings", []):
         if record.get("title") not in TARGET_TITLES:
             continue
@@ -183,7 +183,7 @@ def main():
     (out / "incremental-candidate.json").write_text(json.dumps(candidate, indent=2, ensure_ascii=False), encoding="utf-8")
     with (out / "source-assertions.jsonl").open("w", encoding="utf-8") as f:
         for assertion in assertions:
-            f.write(json.dumps(assertion, ensure_ascii=False, sort_keys=True) + "\\n")
+            f.write(json.dumps(assertion, ensure_ascii=False, sort_keys=True) + "\n")
     report.update({"assertionCount": len(assertions), "archiveModified": False, "deployed": False})
     (out / "incremental-update-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2))
