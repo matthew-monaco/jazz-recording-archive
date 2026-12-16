@@ -1,0 +1,146 @@
+name: Test MusicBrainz schema 31 sample import
+
+on:
+  push:
+    branches:
+      - bulk-musicbrainz-source-pipeline
+    paths:
+      - 'scripts/**'
+      - 'database/queries/**'
+      - 'tests/**'
+      - '.github/workflows/test-musicbrainz-schema31-sample-import.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sample-import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mbtest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mbtest"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mbtest
+      MB_SCHEMA_REF: v-2026-09-21.0
+      MB_SETUP_REF: 2feec60638f371f1a2fbcd544df5a4db02c5f2f2
+    steps:
+      - name: Check out pipeline branch and base branch for integrity comparison
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Install system tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xz-utils bzip2 postgresql-client
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+      - name: Download and convert official sample dump
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://data.metabrainz.org/pub/musicbrainz/data/sample"
+          sample_date="$(curl -fsSL "$base/LATEST" | tr -d '[:space:]')"
+          sample_date="${sample_date%/}"
+          if [[ ! "$sample_date" =~ ^[0-9]{8}-[0-9]{6}$ ]]; then
+            echo "Unexpected sample LATEST value: $sample_date" >&2
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/mbdump"
+          curl -fL --retry 3 "$base/$sample_date/mbdump-sample.tar.xz" \
+            -o "$RUNNER_TEMP/mbdump/sample.tar.xz"
+          xz -t "$RUNNER_TEMP/mbdump/sample.tar.xz"
+          # The pinned third-party importer accepts tar.bz2. Recompress the
+          # archive stream without extracting or changing its member layout.
+          xz -dc "$RUNNER_TEMP/mbdump/sample.tar.xz" | \
+            bzip2 -c > "$RUNNER_TEMP/mbdump/mbdump.tar.bz2"
+          python scripts/check_musicbrainz_dump_schema.py \
+            "$RUNNER_TEMP/mbdump/mbdump.tar.bz2" --expected 31
+          echo "SAMPLE_DATE=$sample_date" >> "$GITHUB_ENV"
+      - name: Create upstream schema before import
+        run: |
+          uvx --from "git+https://github.com/rafacm/musicbrainz-database-setup@$MB_SETUP_REF" \
+            musicbrainz-database-setup schema create \
+            --db "$DATABASE_URL" --modules core --ref "$MB_SCHEMA_REF" --phase pre
+      - name: Restrict combined sample fixture to core-schema tables
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -X -A -t -c \
+            "SELECT tablename FROM pg_tables WHERE schemaname = 'musicbrainz'" \
+            > "$RUNNER_TEMP/core-tables.txt"
+          python - "$RUNNER_TEMP/mbdump/mbdump.tar.bz2" "$RUNNER_TEMP/core-tables.txt" <<'PY'
+          import sys
+          import tarfile
+          from pathlib import Path
+
+          archive = Path(sys.argv[1])
+          allowed = set(Path(sys.argv[2]).read_text().splitlines())
+          filtered = archive.with_suffix(".core-only.tar.bz2")
+          kept = set()
+          metadata = {"SCHEMA_SEQUENCE", "REPLICATION_SEQUENCE", "TIMESTAMP"}
+
+          with tarfile.open(archive, "r:bz2") as source, tarfile.open(filtered, "w:bz2") as target:
+              for member in source:
+                  if not member.isfile():
+                      continue
+                  if member.name.startswith("mbdump/"):
+                      table = member.name.split("/", 1)[1]
+                      if table not in allowed:
+                          continue
+                      kept.add(table)
+                  elif member.name not in metadata:
+                      continue
+                  stream = source.extractfile(member)
+                  if stream is not None:
+                      target.addfile(member, stream)
+
+          if not kept or "recording" not in kept or "release" not in kept:
+              raise SystemExit(f"Sample fixture lacks required core tables: {sorted(kept)}")
+          archive.replace(archive.with_suffix(".combined.tar.bz2"))
+          filtered.replace(archive)
+          print(f"Retained {len(kept)} tables defined by the core MusicBrainz schema.")
+          PY
+      - name: Import sample tables with streaming COPY
+        run: |
+          uvx --from "git+https://github.com/rafacm/musicbrainz-database-setup@$MB_SETUP_REF" \
+            musicbrainz-database-setup import \
+            --db "$DATABASE_URL" --dump-dir "$RUNNER_TEMP/mbdump" --modules core
+      - name: Apply constraints and indexes
+        run: |
+          uvx --from "git+https://github.com/rafacm/musicbrainz-database-setup@$MB_SETUP_REF" \
+            musicbrainz-database-setup schema create \
+            --db "$DATABASE_URL" --modules core --ref "$MB_SCHEMA_REF" --phase post
+      - name: Verify recording, release and Spotify relationship tables
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "
+            SELECT
+              (SELECT count(*) FROM musicbrainz.recording) AS recordings,
+              (SELECT count(*) FROM musicbrainz.release) AS releases,
+              (SELECT count(*) FROM musicbrainz.track) AS tracks,
+              (SELECT count(*) FROM musicbrainz.isrc) AS isrc_rows,
+              (SELECT count(*) FROM musicbrainz.l_recording_url) AS recording_url_links,
+              (SELECT count(*) FROM musicbrainz.link_type
+                WHERE gid = '7e41ef12-a124-4324-afdb-fdbae687a89c'::uuid)
+                AS free_streaming_relationship_type;
+          "
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
+            -f database/queries/musicbrainz_spotify_recording_links.sql \
+            -o "$RUNNER_TEMP/spotify-links.tsv"
+          echo "Sample dump date: $SAMPLE_DATE"
+          df -h "$RUNNER_TEMP"
+      - name: Confirm production archive is untouched
+        run: git diff --exit-code origin/main -- src/data/archive.json src/App.tsx
