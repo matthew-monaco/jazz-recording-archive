@@ -1,0 +1,79 @@
+# Incremental archive data model
+
+## Decision
+
+Do not replace the current archive or restart collection. Keep src/data/archive.json as the website-facing export and preserve its stable recording IDs. Introduce a separate, additive evidence layer and generate the site export from it over time.
+
+The first migration should be reversible: import the current archive as a baseline, write a manifest recording its commit and checksum, and keep the original JSON unchanged until the new export has passed validation.
+
+## Recommended layers
+
+1. Current site export — src/data/archive.json. This remains the read-optimized format consumed by the React app.
+2. Append-only evidence ledger — newline-delimited JSON assertions, partitioned by source and/or import date. Git-friendly, reviewable, and suitable for incremental commits.
+3. Build-time SQLite index — rebuilt from the ledger for fast joins, deduplication candidates, and report generation. Treat this as a disposable index, not the authoritative store.
+4. Review decisions — explicit, versioned human decisions linking or separating entities. Never infer a merge merely from title, artist, duration, or a similarity score.
+
+## Identity rules
+
+- Preserve every existing archive recording ID as its stable internal ID.
+- Store MusicBrainz, ISRC, Spotify, Discogs, and other IDs as typed external identifiers with source and scope.
+- Keep composition, session, performance/recording, release, and release appearance as distinct entities.
+- A release appearance links a recording to a particular release/track position. It does not imply that the release is the first issue.
+- A MusicBrainz recording MBID is a source identity, not proof that two different MBIDs are the same historical take.
+- Unknown identity remains unresolved; candidate links are stored separately from confirmed links.
+
+## Assertion format
+
+Each source claim is a separate assertion with at least:
+
+- assertion ID (deterministic and idempotent)
+- entity type and stable internal entity ID
+- field name and asserted value
+- source name, source record ID, and source URL
+- retrieval timestamp and source snapshot/commit
+- confidence/status and optional note
+- supersedes/contradicts links when applicable
+
+If two sources disagree about a session date, both assertions remain. A reviewed display value is a separate resolution decision pointing to the assertions that support it. New imports add evidence; they do not overwrite old claims.
+
+## Idempotent imports
+
+For a repeated import of the same source snapshot, the importer should recognize the same assertion ID and avoid duplicating it. If a source changes its value later, the changed value produces a new assertion; the old assertion remains available for audit. Store source snapshot commit/checksum so a build is reproducible.
+
+## Suggested SQLite tables
+
+- recordings — stable archive identity and display metadata
+- compositions — musical works
+- sessions — historically situated recording sessions
+- performances — a particular performance/take/recording
+- release_appearances — release, medium, track position, country, date, label/catalogue data
+- people and person_identifiers
+- credits — person, entity, role, instrument, source assertion
+- identifiers — typed external IDs and their entity scope
+- source_assertions — append-only claims
+- entity_links — candidate or confirmed links between source entities and archive entities
+- review_decisions — who/what was reviewed, decision, rationale, timestamp, and supporting assertions
+
+SQLite is rebuilt from the JSONL ledger at the start of each workflow. It provides indexes and joins without making a binary database file the only copy of the archive's history.
+
+## Safe update sequence
+
+1. Download the pinned source snapshot.
+2. Import only new/changed source assertions into the ledger.
+3. Rebuild SQLite and indexes.
+4. Generate candidate links and a review report.
+5. Apply only explicit reviewed decisions.
+6. Generate a candidate archive.json export.
+7. Run schema, referential-integrity, no-loss, and duplicate tests.
+8. Compare candidate export with the live export.
+9. Publish only after explicit approval.
+
+The first crosswalk workflow deliberately stops before steps 2, 5, and 9: it is read-only and cannot change the site data.
+
+## Why this is preferable
+
+- It retains the work already done and the current site contract.
+- Better source choices can be added later without a destructive rebuild.
+- Corrections are traceable; conflicting historical claims are not erased.
+- A new importer can coexist with the old one until it proves itself.
+- SQLite can be replaced by PostgreSQL or another engine later because the evidence ledger and entity model are not tied to one database engine.
