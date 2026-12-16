@@ -105,3 +105,6 @@ The next isolated test exercises the append-only ledger rule with two source ass
 Assertions carry the stable archive `entityId` in addition to the source record ID. This allows assertions from different sources and source-specific record IDs to be grouped against the same archive entity. The test uses synthetic competing claims; it does not assert that either value is historically correct.
 
 The generated report includes conflict counts and conflict details. The candidate archive remains an additive evidence-only output; nothing is published.
+
+
+The workflow now emits a separate, explicitly synthetic conflict fixture. It contains two different session-date claims for one synthetic recording. The expected result is two retained assertions, one `conflict_requires_review` item, and no selected winner. This fixture is kept separate from the real candidate archive and source ledger so test data cannot be mistaken for jazz-history evidence.
