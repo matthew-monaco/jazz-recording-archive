@@ -25,10 +25,15 @@ export interface WorkReference {
   compositionDate?: HistoricalDate; firstReleaseDate?: string | null
 }
 export interface SpotifyCandidate { trackId: string; confidenceRank: number; rankingSource?: string; score?: number; method?: string; evidence?: string[] }
+export interface RecordingDateCandidate {
+  display?: string | null; value?: string | null; start?: string | null; end?: string | null
+  precision: string; status: string; confidence?: string; note?: string
+  source?: string; sourceIds?: string[]; sourceUrl?: string
+}
 export interface Recording {
   id: string; title: string; disambiguation?: string; titleReviewFlags?: string[]
   durationMs?: number; recordingDate: HistoricalDate
-  recordingDateCandidates: { value: string; precision: string; status: string; note?: string }[]
+  recordingDateCandidates: RecordingDateCandidate[]
   earliestReleaseDate: HistoricalDate
   earliestReleaseCandidates: { date: string; releaseGroupId?: string; releaseGroupTitle?: string; status: string; source?: string }[]
   credits: RecordingCredit[]; works: WorkReference[]

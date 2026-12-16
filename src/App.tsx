@@ -28,10 +28,11 @@ function creditsFor(r: Recording, people: Person[]): CreditView[] {
   return [...grouped.values()].map(x => ({ person: x.person, roles: [...x.roles], instruments: [...x.instruments], candidate: x.candidate }))
 }
 function sortDateValue(r: Recording): number | null {
-  const known = r.recordingDate?.status !== 'unknown' ? r.recordingDate?.display?.match(/^\\d{4}/)?.[0] : null
-  if (known) return Number(known)
-  const releaseDates = r.releases.map(x => x.date).filter((x): x is string => Boolean(x)).sort()
-  return releaseDates.length ? Number(releaseDates[0].slice(0, 4)) : null
+  const note = r.recordingDate?.note || ''
+  // A release-year fallback is not a recording date and must not drive chronology.
+  if (r.recordingDate?.status === 'unknown' || /release (?:entry|year)|not a verified recording/i.test(note)) return null
+  const known = r.recordingDate?.display?.match(/^(\d{4})/)?.[1]
+  return known ? Number(known) : null
 }
 function dateLabel(date?: Recording['recordingDate']): string {
   if (!date || date.status === 'unknown' || !date.display) return 'Unknown'
@@ -265,12 +266,9 @@ export default function App() {
         const open = expanded.includes(r.id)
         const releaseEntries = [...r.releases].filter(rel => rel.date).sort((x,y) => (x.date || '').localeCompare(y.date || ''))
         const earliestKnownRelease = releaseEntries[0]
-        const inferredRecordingDate = r.recordingDate?.status === 'unknown' && earliestKnownRelease?.date
-          ? { ...r.recordingDate, display: earliestKnownRelease.date.slice(0,4), precision: 'year' as const, status: 'estimated' as const, note: 'Estimated from the year of the earliest known release entry; this is not a verified recording/session date.' }
-          : r.recordingDate
         return <article className="record" key={r.id}>
           <div className="record-main">
-            <div className="record-title-line"><h3>{r.title}</h3><span className="recording-date">Recording date: {dateLabel(inferredRecordingDate)}</span>{r.titleReviewFlags?.length ? <span className="review-flag">Title review</span> : null}</div>
+            <div className="record-title-line"><h3>{r.title}</h3>{r.disambiguation ? <span className="recording-disambiguation">{r.disambiguation}</span> : null}<span className="recording-date">Recording date: {dateLabel(r.recordingDate)}</span>{r.titleReviewFlags?.length ? <span className="review-flag">Title review</span> : null}</div>
             <p className="record-primary"><strong>Performers:</strong> {performers.length ? performers.map(personCreditLabel).join(' · ') : 'Not established in the available credits'}</p>
             <p className="record-primary"><strong>Known release appearance:</strong> {earliestKnownRelease?.title || 'Not established in the available releases'}</p>
             {composers.length > 0 && <p className="record-primary"><strong>Composer:</strong> {composers.map(c => personLabel(c.person)).join(' · ')}</p>}
@@ -283,7 +281,7 @@ export default function App() {
               <p><strong>Earliest historical release:</strong> {dateLabel(r.earliestReleaseDate)}</p>
               {r.releases.length>0 && <><p><strong>Earliest known release entry (not necessarily the historical first issue):</strong> {earliestKnownRelease ? <>{earliestKnownRelease.title}{earliestKnownRelease.date ? ' ('+earliestKnownRelease.date+')' : ''}{earliestKnownRelease.country ? ' · '+earliestKnownRelease.country : ''}</> : 'Unknown'}</p></>}
               {r.earliestReleaseCandidates.length>0 && <p><strong>Release-group date candidates:</strong> {r.earliestReleaseCandidates.map(x=>(x.releaseGroupTitle||'Release group')+': '+x.date).join('; ')}. These are source-reported candidates, not verified earliest issues.</p>}
-              {r.recordingDateCandidates.length>0 && <p><strong>Unverified date clues:</strong> {r.recordingDateCandidates.map(x=>x.value).join(', ')}</p>}
+              {r.recordingDateCandidates.length>0 && <p><strong>Unverified date clues:</strong> {r.recordingDateCandidates.map(x=>('display' in x ? x.display : x.value)).filter(Boolean).join(', ')}</p>}
               {otherCredits.length>0 && <><p><strong>Other credits:</strong></p><ul>{otherCredits.map(c=><li key={c.person.id}>{personLabel(c.person)} — {c.roles.join(', ')}{c.candidate?' · unreviewed candidate':''}</li>)}</ul></>}
               {production.length>0 && <><p><strong>Production credits (less prominent):</strong></p><ul>{production.map(c=><li key={c.person.id}>{personLabel(c.person)} — {c.roles.join(', ')}</li>)}</ul></>}
               {r.identifiers.isrcs?.length ? <p><strong>ISRC:</strong> {r.identifiers.isrcs.join(', ')}</p> : null}
