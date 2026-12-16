@@ -87,6 +87,7 @@ def make_assertions(evidence, archive_entity_id=None):
         assertions.append({
             "assertionId": assertion_id(mbid, field, value),
             "entityType": "recording",
+            "entityId": archive_entity_id,
             "source": SOURCE,
             "sourceSnapshot": SNAPSHOT,
             "sourceRecordId": mbid,
