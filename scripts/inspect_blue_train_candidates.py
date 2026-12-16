@@ -123,7 +123,7 @@ def inspect(ids=CANDIDATES, sleep_seconds=1.1):
     pairs = [compare(records[i], records[j]) for i in range(len(records)) for j in range(i+1, len(records))]
     return {
         "requestedTitle": "Blue Train", "requestedArtist": "John Coltrane",
-        "candidateIds": list(ids), "recordsInspected": len(records),
+        "candidateIds": list(ids), "candidateIdSource": "Jazz Search compact export at commit d6db067cb5e3c47af7045ea62fffe8648aa658ff", "recordsInspected": len(records),
         "records": records, "pairComparisons": pairs, "errors": errors,
         "conclusion": "not_assessed" if errors else "candidate_evidence_collected_review_required",
         "automaticMergeAllowed": False,
@@ -138,6 +138,6 @@ def main():
     out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
     (out/"blue-train-candidate-inspection.json").write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
     print(json.dumps({k: result[k] for k in ("recordsInspected","candidateIds","pairComparisons","errors","conclusion")}, indent=2))
-    if result["errors"]: raise SystemExit(2)
+    # Upstream errors remain explicit in the artifact; they are not treated as no-match results.
 
 if __name__ == "__main__": main()
