@@ -1,0 +1,70 @@
+name: New recording incremental pilot
+
+on:
+  workflow_dispatch:
+    inputs:
+      title:
+        description: Exact recording title to test
+        required: true
+        default: Blue Train
+        type: string
+      artist:
+        description: Exact credited artist to test
+        required: true
+        default: John Coltrane
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: new-recording-incremental-pilot
+  cancel-in-progress: false
+
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out isolated pilot branch
+        uses: actions/checkout@v5
+        with:
+          ref: new-recording-pilot
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Download pinned Jazz Search snapshot
+        run: |
+          set -euo pipefail
+          mkdir -p inputs
+          URL="https://raw.githubusercontent.com/matthew-monaco/jazz-search/d6db067cb5e3c47af7045ea62fffe8648aa658ff/data/jazz.json.gz"
+          curl --fail --location --retry 3 --retry-all-errors --max-time 180 "$URL" -o inputs/jazz.json.gz
+          sha256sum inputs/jazz.json.gz
+
+      - name: Run new-recording tests
+        run: |
+          python -m py_compile scripts/incremental_update_pilot.py scripts/new_recording_pilot.py
+          python -m unittest discover -s tests -p 'test_new_recording_pilot.py' -v
+
+      - name: Build isolated new-recording candidate
+        env:
+          RECORDING_TITLE: ${{ inputs.title }}
+          RECORDING_ARTIST: ${{ inputs.artist }}
+        run: |
+          python scripts/new_recording_pilot.py \
+            --archive src/data/archive.json \
+            --jazz inputs/jazz.json.gz \
+            --title "$RECORDING_TITLE" \
+            --artist "$RECORDING_ARTIST" \
+            --out build-output
+
+      - name: Upload candidate and evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: new-recording-incremental-pilot
+          path: build-output/
+          if-no-files-found: error
+          retention-days: 30
