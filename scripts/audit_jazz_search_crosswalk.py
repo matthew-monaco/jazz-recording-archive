@@ -99,14 +99,14 @@ def audit(archive, jazz, spotify):
     spotify_map = (spotify or {}).get("m", {})
     for record in archive.get("recordings", []):
         ids = record.get("identifiers") or {}
-        mbid = ids.get("musicbrainz") or record.get("id")
+        mbid = ids.get("musicbrainz")
         releases = record.get("releases") or []
         albums = {norm(x.get("title")) for x in releases if x.get("title")}
         if record.get("album"): albums.add(norm(record["album"]))
         target = {
             "mbid": mbid, "title": record.get("title") or "", "title_norm": norm(record.get("title")),
             "album_norm": next(iter(albums), "") if len(albums) == 1 else "",
-            "albums": albums, "year": (record.get("recordingDate") or {}).get("start"),
+            "albums": albums, "year": ((record.get("recordingDate") or {}).get("start") if (record.get("recordingDate") or {}).get("status") == "documented" else None),
             "isrcs": archive_isrcs(record), "people": archive_people(record, people),
             "composers": set(), "lyricists": set(),
         }
