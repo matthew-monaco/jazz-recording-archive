@@ -1,5 +1,5 @@
 import unittest
-from scripts.incremental_update_pilot import build, make_assertions, evidence_view
+from scripts.incremental_update_pilot import build, make_assertions, evidence_view, accumulate_assertions
 
 class IncrementalUpdateTests(unittest.TestCase):
     def setUp(self):
@@ -66,6 +66,37 @@ class IncrementalUpdateTests(unittest.TestCase):
         fields = {a["field"] for a in make_assertions(ev)}
         self.assertNotIn("birthDate", fields)
         self.assertNotIn("deathDate", fields)
+
+
+    def test_conflicting_sources_are_both_retained_for_review(self):
+        jazz_claim = {
+            "assertionId":"jazz-assertion-1", "entityType":"recording",
+            "entityId":"stable-1", "source":"Jazz Search", "field":"recordingRelatedYearClue",
+            "value":"1956", "status":"source_assertion_not_reviewed"
+        }
+        historical_claim = {
+            "assertionId":"history-assertion-1", "entityType":"recording",
+            "entityId":"stable-1", "source":"Historical discography", "field":"recordingRelatedYearClue",
+            "value":"1957", "status":"source_assertion_not_reviewed"
+        }
+        merged, conflicts = accumulate_assertions([jazz_claim], [historical_claim])
+        self.assertEqual(len(merged), 2)
+        self.assertEqual({x["value"] for x in merged}, {"1956", "1957"})
+        self.assertEqual(len(conflicts), 1)
+        self.assertEqual(conflicts[0]["status"], "conflict_requires_review")
+        self.assertEqual(conflicts[0]["entityId"], "stable-1")
+
+    def test_reimport_is_idempotent_but_new_source_appends(self):
+        first = [{"assertionId":"a1","entityType":"recording","entityId":"r1",
+                  "field":"composer","value":"Person A","source":"Source A"}]
+        second = [{"assertionId":"a2","entityType":"recording","entityId":"r1",
+                   "field":"composer","value":"Person B","source":"Source B"}]
+        once, conflicts_once = accumulate_assertions(first, second)
+        twice, conflicts_twice = accumulate_assertions(once, first, second)
+        self.assertEqual(len(once), 2)
+        self.assertEqual(twice, once)
+        self.assertEqual(conflicts_once, conflicts_twice)
+        self.assertEqual(len(conflicts_twice), 1)
 
 if __name__ == "__main__":
     unittest.main()
