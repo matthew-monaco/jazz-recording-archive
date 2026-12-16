@@ -1,0 +1,39 @@
+name: Test bulk MusicBrainz pipeline branch
+
+on:
+  push:
+    branches:
+      - bulk-musicbrainz-source-pipeline
+    paths:
+      - 'scripts/**'
+      - 'database/queries/**'
+      - 'tests/**'
+      - 'docs/BULK_MUSICBRAINZ_PIPELINE.md'
+      - '.github/workflows/test-bulk-musicbrainz-pipeline.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Python preflight tests
+        run: |
+          python -m py_compile scripts/check_musicbrainz_dump_schema.py
+          python -m unittest discover -s tests -p 'test_check_musicbrainz_dump_schema.py' -v
+      - name: Shell syntax
+        run: bash -n scripts/import_musicbrainz_core.sh
+      - name: Pinned relationship and importer references
+        run: |
+          grep -q "7e41ef12-a124-4324-afdb-fdbae687a89c" database/queries/musicbrainz_spotify_recording_links.sql
+          grep -q "2feec60638f371f1a2fbcd544df5a4db02c5f2f2" scripts/import_musicbrainz_core.sh
+          grep -q "v-2026-09-21.0" scripts/import_musicbrainz_core.sh
+          grep -q "180000" scripts/import_musicbrainz_core.sh
+      - name: Ensure production archive is untouched
+        run: git diff --exit-code HEAD -- src/data/archive.json src/App.tsx
