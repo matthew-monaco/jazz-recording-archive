@@ -1,0 +1,67 @@
+name: Build recording-centred MusicBrainz pilot
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: recording-centred-musicbrainz-pilot
+  cancel-in-progress: false
+
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+        with:
+          ref: recording-centred-pipeline
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Restore MusicBrainz response cache
+        uses: actions/cache@v4
+        with:
+          path: .cache/musicbrainz
+          key: musicbrainz-recording-pilot-v1-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            musicbrainz-recording-pilot-v1-${{ runner.os }}-
+      - name: Install dependency
+        run: python -m pip install --upgrade requests
+      - name: Compile builder
+        run: python -m py_compile scripts/build_recording_pilot.py
+      - name: Build 20 recording-centred candidates
+        run: python scripts/build_recording_pilot.py
+      - name: Validate candidate archive against site schema
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          candidate = json.loads(Path("build-output/archive-candidate.json").read_text())
+          report = json.loads(Path("build-output/build-report.json").read_text())
+          assert len(candidate["recordings"]) == 20
+          assert all(r["id"] == r["identifiers"]["musicbrainz"] for r in candidate["recordings"])
+          assert all(r["recordingDate"]["status"] == "unknown" for r in candidate["recordings"])
+          assert all("credits" in r and "works" in r and "releases" in r for r in candidate["recordings"])
+          assert all(p.get("identifiers", {}).get("musicbrainz") for p in candidate["people"])
+          assert report["recordingCount"] == 20
+          print("Validated 20 recording records; live archive remains untouched.")
+          print("People:", len(candidate["people"]))
+          print("Credits:", sum(len(r["credits"]) for r in candidate["recordings"]))
+          print("Works:", sum(len(r["works"]) for r in candidate["recordings"]))
+          print("Release appearances:", sum(len(r["releases"]) for r in candidate["recordings"]))
+          PY
+      - name: Upload candidate archive, report and cache
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: recording-centred-musicbrainz-pilot
+          path: |
+            build-output/
+            .cache/musicbrainz/
+          if-no-files-found: warn
+          retention-days: 30
