@@ -86,7 +86,7 @@ def choose(items,title,artist):
     report=[]
     for s,x,e in ranked[:10]:
         report.append({"id":x.get("id"),"title":x.get("title"),"score":s,
-                       "durationMs":x.get("length"),"durationComparison":compare_duration(x.get("length"), x.get("length")).band,
+                       "durationMs":x.get("length"),
                        "firstReleaseDate":x.get("first-release-date"),**e})
     eligible=[z for z in ranked if z[2]["exactTitle"] and z[2]["artistCreditMatches"]]
     if not eligible: return None,report,"not_found"
