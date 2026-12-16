@@ -47,7 +47,7 @@ Requirements: Docker, a PostgreSQL 18 instance, psql, Python 3.11+, uv/uvx, curl
     bash scripts/import_musicbrainz_core.sh
 
 The script:
-- checks that the target PostgreSQL server is version 18 or later;
+- checks that the target PostgreSQL server is version 18 or later before downloading the multi-gigabyte dump;
 - resolves the current full-export snapshot;
 - downloads the core archive with the import tool's SHA-256 verification;
 - checks that SCHEMA_SEQUENCE is 31 before PostgreSQL schema creation/import;
