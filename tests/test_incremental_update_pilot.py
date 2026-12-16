@@ -47,16 +47,16 @@ class IncrementalUpdateTests(unittest.TestCase):
         self.assertEqual(ev["yearSemantics"], "release_year_fallback")
         fields = {a["field"]: a for a in make_assertions(ev)}
         self.assertIn("releaseYearFallback", fields)
-        self.assertNotIn("recordingSessionYear", fields)
+        self.assertNotIn("recordingRelatedYearClue", fields)
         self.assertNotIn("recordingDate", fields)
         self.assertIn("candidateReleaseTitle", fields)
         self.assertNotIn("originalRelease", fields)
 
-    def test_session_year_is_year_precision_and_unreviewed(self):
+    def test_recording_related_year_is_only_a_clue_and_unreviewed(self):
         ev = evidence_view(self.jazz["recs"][0], self.jazz["names"])
         fields = {a["field"]: a for a in make_assertions(ev)}
-        self.assertEqual(fields["recordingSessionYear"]["value"], "1956")
-        self.assertIn("year precision only", fields["recordingSessionYear"]["meaning"])
+        self.assertEqual(fields["recordingRelatedYearClue"]["value"], "1956")
+        self.assertIn("clue only", fields["recordingSessionYear"]["meaning"])
         self.assertEqual(fields["recordingSessionYear"]["status"], "source_assertion_not_reviewed")
 
     def test_life_date_labels_are_not_structured_person_dates(self):
