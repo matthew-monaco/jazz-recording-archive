@@ -102,7 +102,7 @@ def main():
     out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
     (out / "new-recording-candidate.json").write_text(json.dumps(candidate, indent=2, ensure_ascii=False), encoding="utf-8")
     with (out / "new-recording-assertions.jsonl").open("w", encoding="utf-8") as f:
-        for item in assertions: f.write(json.dumps(item, sort_keys=True, ensure_ascii=False) + "\\n")
+        for item in assertions: f.write(json.dumps(item, sort_keys=True, ensure_ascii=False) + "\n")
     (out / "new-recording-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2))
 
