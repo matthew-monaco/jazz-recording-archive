@@ -6,7 +6,7 @@ Use the official MusicBrainz **PostgreSQL full core dump**, not per-recording AP
 
 Use the MIT-licensed [musicbrainz-database-setup](https://github.com/rafacm/musicbrainz-database-setup) CLI to download, checksum-verify, create the upstream schema and stream every core table into PostgreSQL with COPY FROM STDIN. Pin the importer to commit 2feec60638f371f1a2fbcd544df5a4db02c5f2f2 and the MusicBrainz Server SQL to v-2026-05-11.1-schema-change (schema sequence 31) for reproducibility.
 
-This is an external dependency, not copied code. Its repository is MIT-licensed. It had 42 successful CI runs at the time of review, but its latest source commit was 2026-04-30 and its README still lists schema-sequence cross-checking as forthcoming. The wrapper in this repository therefore checks the dump's SCHEMA_SEQUENCE before running the import. Re-review the dependency and update both pins deliberately when refreshing.
+This is an external dependency, not copied code. Its repository is MIT-licensed. GitHub showed 42 workflow runs at the time of review and the latest run was successful, but the latest source commit was 2026-04-30 and the README still lists schema-sequence cross-checking as forthcoming. The wrapper in this repository therefore checks the dump's SCHEMA_SEQUENCE before running the import. Re-review the dependency and update both pins deliberately when refreshing.
 
 ## Why this route
 
