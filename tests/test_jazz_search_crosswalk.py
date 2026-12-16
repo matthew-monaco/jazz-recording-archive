@@ -5,6 +5,9 @@ class CrosswalkTests(unittest.TestCase):
     def test_title_normalization(self):
         self.assertEqual(norm("'Round Midnight"), "round midnight")
         self.assertEqual(norm("The Ko-Ko!"), "ko ko")
+        self.assertEqual(norm("Charlie Parker 1920-1955"), "charlie parker")
+        self.assertEqual(norm("Art Blakey 19191990"), "art blakey")
+        self.assertEqual(norm("Benny Goodman b 1909"), "benny goodman")
 
     def test_exact_mbid_is_explicit_only(self):
         target = {"mbid":"abc","isrcs":set(),"title_norm":"lonely woman","people":set(),
