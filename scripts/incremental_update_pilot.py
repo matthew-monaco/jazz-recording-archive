@@ -208,12 +208,45 @@ def main():
     archive = json.loads(Path(args.archive).read_text(encoding="utf-8"))
     jazz = load_gzip(args.jazz)
     candidate, assertions, report = build(archive, jazz)
+    assertions, actual_conflicts = accumulate_assertions(assertions)
+    # A clearly synthetic fixture proves that two source values are retained
+    # and surfaced for review; it is never added to the candidate archive.
+    fixture_a = {
+        "assertionId": "fixture-source-a", "entityType": "recording",
+        "entityId": "synthetic-recording-1", "source": "Synthetic source A",
+        "field": "sessionDate", "value": "1959-05-22", "status": "source_assertion_not_reviewed"
+    }
+    fixture_b = {
+        "assertionId": "fixture-source-b", "entityType": "recording",
+        "entityId": "synthetic-recording-1", "source": "Synthetic source B",
+        "field": "sessionDate", "value": "1959-05-23", "status": "source_assertion_not_reviewed"
+    }
+    fixture_assertions, fixture_conflicts = accumulate_assertions([fixture_a], [fixture_b])
     out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
     (out / "incremental-candidate.json").write_text(json.dumps(candidate, indent=2, ensure_ascii=False), encoding="utf-8")
     with (out / "source-assertions.jsonl").open("w", encoding="utf-8") as f:
         for assertion in assertions:
             f.write(json.dumps(assertion, ensure_ascii=False, sort_keys=True) + "\n")
-    report.update({"assertionCount": len(assertions), "archiveModified": False, "deployed": False})
+    report.update({
+        "assertionCount": len(assertions),
+        "actualConflictCount": len(actual_conflicts),
+        "actualConflicts": actual_conflicts,
+        "syntheticConflictTest": {
+            "synthetic": True,
+            "assertionsRetained": len(fixture_assertions),
+            "conflictCount": len(fixture_conflicts),
+            "conflicts": fixture_conflicts,
+            "winnerSelected": False
+        },
+        "archiveModified": False,
+        "deployed": False
+    })
+    (out / "conflict-handling-fixture.json").write_text(json.dumps({
+        "synthetic": True,
+        "assertions": fixture_assertions,
+        "conflicts": fixture_conflicts,
+        "winnerSelected": False
+    }, indent=2), encoding="utf-8")
     (out / "incremental-update-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2))
 
