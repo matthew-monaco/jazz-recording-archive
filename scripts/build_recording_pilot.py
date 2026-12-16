@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 import requests
+from recording_identity import compare_duration
 
 BASE = "https://musicbrainz.org/ws/2"
 UA = "JazzRecordingArchive/1.0 (https://github.com/matthew-monaco/jazz-recording-archive)"
@@ -82,11 +83,17 @@ def choose(items,title,artist):
     for x in items:
         s,e=score(x,title,artist); ranked.append((s,x,e))
     ranked.sort(key=lambda z:(-z[0],z[1].get("id","")))
-    report=[{"id":x.get("id"),"title":x.get("title"),"score":s,"firstReleaseDate":x.get("first-release-date"),**e} for s,x,e in ranked[:10]]
+    report=[]
+    for s,x,e in ranked[:10]:
+        report.append({"id":x.get("id"),"title":x.get("title"),"score":s,
+                       "durationMs":x.get("length"),"durationComparison":compare_duration(x.get("length"), x.get("length")).band,
+                       "firstReleaseDate":x.get("first-release-date"),**e})
     eligible=[z for z in ranked if z[2]["exactTitle"] and z[2]["artistCreditMatches"]]
     if not eligible: return None,report,"not_found"
     best=eligible[0]; near=[x for x in eligible if best[0]-x[0]<=8]
-    return best[1],report,"ambiguous" if len(near)>1 else "matched"
+    # Near-tied title/artist matches are not interchangeable historical recordings.
+    if len(near)>1: return None,report,"ambiguous"
+    return best[1],report,"matched"
 
 def register(people,a):
     if not a or not a.get("id"): return None
