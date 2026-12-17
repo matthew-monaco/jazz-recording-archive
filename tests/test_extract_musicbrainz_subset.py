@@ -199,7 +199,7 @@ def test_rejects_dump_without_required_recording_table(tmp_path):
     import pytest
     archive = tmp_path / "no-recordings.tar.bz2"
     with tarfile.open(archive, "w:bz2") as tar:
-        for name, value in (("SCHEMA_SEQUENCE", b"31\\n"), ("REPLICATION_SEQUENCE", b"191282\\n")):
+        for name, value in (("SCHEMA_SEQUENCE", b"31\n"), ("REPLICATION_SEQUENCE", b"191282\n")):
             info = tarfile.TarInfo(name); info.size = len(value); tar.addfile(info, io.BytesIO(value))
     stage = tmp_path / "stage"; stage.mkdir()
     with pytest.raises(ValueError, match="Missing required core dump tables: recording"):
