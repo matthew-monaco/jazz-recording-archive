@@ -63,7 +63,7 @@ SELECT
     'area'::text,
     ar.gid,
     ar.name,
-    ar.comment,
+    NULL::text,
     ar.begin_date_year,
     ar.begin_date_month,
     ar.begin_date_day,
