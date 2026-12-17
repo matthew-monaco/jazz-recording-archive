@@ -21,7 +21,7 @@ The selected closure includes:
 - recording identity, title, disambiguation, duration, recording first-release-date candidate and ISRCs;
 - artist credits, credited name components, artist identity, aliases, and life-date fields;
 - recording-to-artist, recording-to-work, and work-to-artist relationships;
-- relationship row IDs, link IDs, link-type MBIDs, relationship dates, attributes and attribute-type definitions;
+- relationship row IDs, link IDs, link-type MBIDs, relationship dates, typed attributes, attribute credits, text values and attribute-type definitions;
 - track → medium → release appearances, release issue dates, labels and catalogue numbers;
 - release status/packaging, release-group primary type, medium format, and artist/work/event/place/area/instrument/label type vocabularies;
 - direct recording URLs, including any MusicBrainz-linked Spotify track URLs;
