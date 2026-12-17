@@ -22,6 +22,11 @@ def test_end_to_end_minimal_recording_extract(tmp_path, monkeypatch):
     archive = tmp_path / "mbdump.tar.bz2"
     table_rows = {
         "recording": [tsv_row("recording", [42, TARGET, "Test recording", 9, 182000, "", 0, "2026-12-16 00:00:00+00", "false"])],
+        "track": [tsv_row("track", [700, "77777777-7777-4777-8777-777777777777", 42, 800, 1, "1", "Test recording", 9, 182000, 0, "2026-12-16 00:00:00+00", "false"])],
+        "medium": [tsv_row("medium", [800, 900, 1, None, None, 0, "2026-12-16 00:00:00+00", 1, "88888888-8888-4888-8888-888888888888"])],
+        "release": [tsv_row("release", [900, "99999999-9999-4999-8999-999999999999", "Test release", 9, 1000, None, None, None, None, None, None, 0, 1, "2026-12-16 00:00:00+00"])],
+        "release_group": [tsv_row("release_group", [1000, "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "Test release", 9, 1, None, 0, "2026-12-16 00:00:00+00"])],
+        "release_unknown_country": [tsv_row("release_unknown_country", [900, 1957, 9, 15])],
         "l_artist_recording": [tsv_row("l_artist_recording", [101, 500, 7, 42, 0, "2026-12-16 00:00:00+00", 0, "", ""])],
         "artist": [tsv_row("artist", [7, "22222222-2222-4222-8222-222222222222", "Test Artist", "Test Artist", None, None, None, None, None, None, None, None, None, "", 0, "2026-12-16 00:00:00+00", "false", None, None])],
         "link": [tsv_row("link", [500, 3, None, None, None, None, None, None, 1, "2026-12-16 00:00:00+00", "false"])],
@@ -52,6 +57,12 @@ def test_end_to_end_minimal_recording_extract(tmp_path, monkeypatch):
     assert manifest["output_table_row_counts"]["link_attribute_text_value"] == 1
     assert manifest["output_table_row_counts"]["link_creditable_attribute_type"] == 1
     assert manifest["output_table_row_counts"]["link_text_attribute_type"] == 1
+    assert manifest["output_table_row_counts"]["track"] == 1
+    assert manifest["output_table_row_counts"]["medium"] == 1
+    assert manifest["output_table_row_counts"]["release"] == 1
+    assert manifest["output_table_row_counts"]["release_group"] == 1
+    assert manifest["output_table_row_counts"]["release_unknown_country"] == 1
+    assert (output / "release_unknown_country.tsv").read_text().strip() == "900\t1957\t9\t15"
     assert (output / "link_attribute_credit.tsv").read_text().strip() == "500\t4\tPiano"
     assert (output / "link_attribute_text_value.tsv").read_text().strip() == "500\t4\ttext value"
     assert (output / "recording.tsv").read_bytes().endswith(b"\tfalse\n")
