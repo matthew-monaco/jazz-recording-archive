@@ -171,6 +171,7 @@ jobs:
           from pathlib import Path
           root = Path(sys.argv[1])
           expected = {
+              "musicbrainz_recording_seed_coverage.csv",
               "musicbrainz_recording_core.csv",
               "musicbrainz_recording_performers.csv",
               "musicbrainz_recording_instruments.csv",
@@ -193,6 +194,11 @@ jobs:
                   raise SystemExit(f"Malformed CSV rows in {name}: {malformed[:5]}")
               if name == "musicbrainz_recording_core.csv" and len(rows) < 2:
                   raise SystemExit("Core export returned no seeded recording rows.")
+              if name == "musicbrainz_recording_seed_coverage.csv":
+                  with (root / name).open(encoding="utf-8", newline="") as f:
+                      coverage = list(csv.DictReader(f))
+                  if len(coverage) != 25 or any(r["lookup_status"] != "found" for r in coverage):
+                      raise SystemExit(f"Unexpected seed coverage result: {coverage}")
               print(f"{name}: {len(rows)-1} rows; {width} columns")
           PY
       - name: Confirm production archive is untouched
