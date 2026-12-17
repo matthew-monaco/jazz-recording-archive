@@ -60,6 +60,8 @@ def test_end_to_end_minimal_recording_extract(tmp_path, monkeypatch):
     extract.main()
     manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["schema_sequence"] == 31
+    assert manifest["extraction_status"] == "complete"
+    assert manifest["missing_source_tables"] == []
     assert manifest["replication_sequence"] == "191282"
     assert manifest["snapshot_id"] == "20261216-002810"
     assert manifest["requested_mbid_count"] == 1
