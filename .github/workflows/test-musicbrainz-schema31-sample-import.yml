@@ -163,7 +163,23 @@ jobs:
             bash scripts/export_musicbrainz_evidence.sh \
               "$RUNNER_TEMP/recording-mbids.txt" \
               "$RUNNER_TEMP/musicbrainz-evidence"
-          python - "$RUNNER_TEMP/musicbrainz-evidence" <<'PY'
+          # Build the official derived tables in this disposable test database
+          # so the source-derived export can be compared with MusicBrainz's own
+          # calculation, without making production exports depend on them.
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 <<'SQL'
+          SET search_path TO musicbrainz, public;
+          TRUNCATE release_first_release_date;
+          INSERT INTO release_first_release_date
+            SELECT * FROM get_release_first_release_date_rows('TRUE');
+          TRUNCATE recording_first_release_date;
+          INSERT INTO recording_first_release_date
+            SELECT * FROM get_recording_first_release_date_rows('TRUE');
+          SQL
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -c \
+            "\\copy (SELECT r.gid AS recording_mbid, d.year, d.month, d.day FROM musicbrainz.recording r JOIN archive_staging.recording_seed s ON s.recording_mbid = r.gid LEFT JOIN musicbrainz.recording_first_release_date d ON d.recording = r.id ORDER BY r.gid) TO '$RUNNER_TEMP/official-first-release-dates.csv' WITH (FORMAT CSV, HEADER TRUE)"
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -c \
+            "\\copy (SELECT r.gid AS release_mbid, d.year, d.month, d.day FROM musicbrainz.release r JOIN (SELECT DISTINCT m.release FROM archive_staging.recording_seed s JOIN musicbrainz.recording rec ON rec.gid = s.recording_mbid JOIN musicbrainz.track t ON t.recording = rec.id JOIN musicbrainz.medium m ON m.id = t.medium) seeded ON seeded.release = r.id LEFT JOIN musicbrainz.release_first_release_date d ON d.release = r.id ORDER BY r.gid) TO '$RUNNER_TEMP/official-release-first-dates.csv' WITH (FORMAT CSV, HEADER TRUE)"
+          python - "$RUNNER_TEMP/musicbrainz-evidence" "$RUNNER_TEMP/official-first-release-dates.csv" "$RUNNER_TEMP/official-release-first-dates.csv" <<'PY'
           import csv, sys
           from pathlib import Path
           root = Path(sys.argv[1])
@@ -206,6 +222,58 @@ jobs:
                   if len(data_rows) != 25 or any(r["lookup_status"] != "found" for r in data_rows):
                       raise SystemExit(f"Unexpected seed coverage result: {data_rows}")
               print(f"{name}: {len(rows)-1} rows; {width} columns")
+
+          # Compare the source-table calculation with MusicBrainz's official
+          # derived-table functions for the exact same seeded recordings.
+          with Path(sys.argv[2]).open(encoding="utf-8", newline="") as f:
+              expected_dates = {
+                  row["recording_mbid"]: (row["year"] or "", row["month"] or "", row["day"] or "")
+                  for row in csv.DictReader(f)
+              }
+          with (root / "musicbrainz_recording_core.csv").open(encoding="utf-8", newline="") as f:
+              core_rows = list(csv.DictReader(f))
+          actual_dates = {
+              row["recording_mbid"]: (
+                  row["musicbrainz_calculated_first_release_year"] or "",
+                  row["musicbrainz_calculated_first_release_month"] or "",
+                  row["musicbrainz_calculated_first_release_day"] or "",
+              )
+              for row in core_rows
+          }
+          if actual_dates != expected_dates:
+              mismatches = {
+                  mbid: {"source_derived": actual_dates.get(mbid), "official": expected_dates.get(mbid)}
+                  for mbid in sorted(set(actual_dates) | set(expected_dates))
+                  if actual_dates.get(mbid) != expected_dates.get(mbid)
+              }
+              raise SystemExit(f"Recording first-release-date calculation differs from MusicBrainz: {mismatches}")
+          print(f"Recording first-release-date calculation matches MusicBrainz for {len(actual_dates)} seeded recordings.")
+
+          with Path(sys.argv[3]).open(encoding="utf-8", newline="") as f:
+              expected_release_dates = {
+                  row["release_mbid"]: (row["year"] or "", row["month"] or "", row["day"] or "")
+                  for row in csv.DictReader(f)
+              }
+          with (root / "musicbrainz_recording_release_appearances.csv").open(encoding="utf-8", newline="") as f:
+              release_rows = list(csv.DictReader(f))
+          actual_release_dates = {}
+          for row in release_rows:
+              date_value = (
+                  row["musicbrainz_release_first_release_year"] or "",
+                  row["musicbrainz_release_first_release_month"] or "",
+                  row["musicbrainz_release_first_release_day"] or "",
+              )
+              previous = actual_release_dates.setdefault(row["release_mbid"], date_value)
+              if previous != date_value:
+                  raise SystemExit(f"Inconsistent derived release date across appearances for {row['release_mbid']}")
+          if actual_release_dates != expected_release_dates:
+              mismatches = {
+                  mbid: {"source_derived": actual_release_dates.get(mbid), "official": expected_release_dates.get(mbid)}
+                  for mbid in sorted(set(actual_release_dates) | set(expected_release_dates))
+                  if actual_release_dates.get(mbid) != expected_release_dates.get(mbid)
+              }
+              raise SystemExit(f"Release first-release-date calculation differs from MusicBrainz: {mismatches}")
+          print(f"Release first-release-date calculation matches MusicBrainz for {len(actual_release_dates)} seeded releases.")
           PY
       - name: Confirm production archive is untouched
         run: git diff --exit-code origin/main -- src/data/archive.json src/App.tsx
