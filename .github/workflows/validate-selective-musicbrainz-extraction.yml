@@ -1,0 +1,25 @@
+name: Validate selective MusicBrainz extraction
+
+on:
+  pull_request:
+    paths:
+      - "scripts/extract_musicbrainz_subset.py"
+      - "tests/test_extract_musicbrainz_subset.py"
+      - "docs/SELECTIVE_MUSICBRAINZ_EXTRACTION.md"
+      - ".github/workflows/validate-selective-musicbrainz-extraction.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install pytest
+      - run: python -m py_compile scripts/extract_musicbrainz_subset.py
+      - run: pytest -q tests/test_extract_musicbrainz_subset.py
