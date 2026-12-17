@@ -4,7 +4,7 @@
 
 The full MusicBrainz core importer remains available as a fallback. This is the preferred path for the current workstation: it creates a recording-scoped subset from the already-downloaded official core dump, without importing the full MusicBrainz database.
 
-The extractor scans the compressed tar archive once, stages the 56 selected schema-31 TSV tables, and refuses to proceed if any selected source table is absent. It then filters the staged rows by explicit recording MBIDs. Selected upstream rows are copied verbatim. The generated PostgreSQL schema uses upstream column names and order, represented as TEXT to avoid coercing or silently changing source values. This is a compact evidence extract, not a partial MusicBrainz mirror; upstream foreign keys are intentionally not installed.
+The extractor scans the compressed tar archive once, stages whichever of the selected schema-31 core TSV tables are present (only the recording table is mandatory), and refuses to proceed only if the required recording table is absent; optional tables with no exported rows are skipped. It then filters the staged rows by explicit recording MBIDs. Selected upstream rows are copied verbatim. The generated PostgreSQL schema uses upstream column names and order, represented as TEXT to avoid coercing or silently changing source values. This is a compact evidence extract, not a partial MusicBrainz mirror; upstream foreign keys are intentionally not installed.
 
 ## Inputs
 
@@ -18,7 +18,7 @@ The current 23-recording archive is the first validation scope. Jazz Search's la
 
 The selected closure includes:
 
-- recording identity, title, disambiguation, duration, recording first-release-date candidate and ISRCs;
+- recording identity, title, disambiguation, duration and ISRCs;
 - artist credits, credited name components, artist identity, aliases, and life-date fields;
 - recording-to-artist, recording-to-work, and work-to-artist relationships;
 - relationship row IDs, link IDs, link-type MBIDs, relationship dates, typed attributes, creditable/text-attribute classifications, attribute credits, text values and attribute-type definitions;
