@@ -7,7 +7,7 @@ from pathlib import Path
 MBID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 C = {
 "recording":["id","gid","name","artist_credit","length","comment","edits_pending","last_updated","video"],
-"recording_first_release_date":["recording","year","month","day"],"isrc":["id","recording","isrc","edits_pending","created"],
+"isrc":["id","recording","isrc","edits_pending","created"],
 "artist":["id","gid","name","sort_name","begin_date_year","begin_date_month","begin_date_day","end_date_year","end_date_month","end_date_day","type","area","gender","comment","edits_pending","last_updated","ended","begin_area","end_area"],
 "artist_credit":["id","name","artist_count","ref_count","created","edits_pending","gid"],
 "artist_alias":["id","artist","name","locale","edits_pending","last_updated","type","sort_name","begin_date_year","begin_date_month","begin_date_day","end_date_year","end_date_month","end_date_day","primary_for_locale","ended"],
@@ -26,7 +26,7 @@ C = {
 "medium_format":["id","name","parent","child_order","year","has_discids","description","gid"],
 "release_country":["release","country","date_year","date_month","date_day"],
 "release_unknown_country":["release","date_year","date_month","date_day"],
-"release_first_release_date":["release","year","month","day"],
+
 "release_label":["id","release","label","catalog_number","last_updated"],
 "label":["id","gid","name","begin_date_year","begin_date_month","begin_date_day","end_date_year","end_date_month","end_date_day","label_code","type","area","comment","edits_pending","last_updated","ended"],
 "label_type":["id","name","parent","child_order","description","gid"],
