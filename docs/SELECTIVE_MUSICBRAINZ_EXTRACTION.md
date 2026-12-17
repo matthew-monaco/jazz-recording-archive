@@ -4,7 +4,7 @@
 
 The full MusicBrainz core importer remains available as a fallback. This is the preferred path for the current workstation: it creates a recording-scoped subset from the already-downloaded official core dump, without importing the full MusicBrainz database.
 
-The extractor scans the compressed tar archive once, stages selected schema-31 TSV tables, then filters them by explicit recording MBIDs. Selected upstream rows are copied verbatim. The generated PostgreSQL schema uses upstream column names and order, represented as TEXT to avoid coercing or silently changing source values. This is a compact evidence extract, not a partial MusicBrainz mirror; upstream foreign keys are intentionally not installed.
+The extractor scans the compressed tar archive once, stages the 56 selected schema-31 TSV tables, and refuses to proceed if any selected source table is absent. It then filters the staged rows by explicit recording MBIDs. Selected upstream rows are copied verbatim. The generated PostgreSQL schema uses upstream column names and order, represented as TEXT to avoid coercing or silently changing source values. This is a compact evidence extract, not a partial MusicBrainz mirror; upstream foreign keys are intentionally not installed.
 
 ## Inputs
 
@@ -59,4 +59,4 @@ To load the completed bundle, set MB_DATABASE_URL securely in the shell and run 
 
 ## Validation boundary
 
-Automated tests use a synthetic schema-31 tar fixture. They check MBID selection, schema-sequence rejection, source row preservation, output schema/index generation, shell syntax and malformed-row handling. The column maps for all 56 selected source tables were compared directly with the pinned upstream schema-31 DDL. Tests do not claim to validate every row in the production dump. The first local run should use the 23-recording archive scope, and only after reviewing its manifest should we expand to Jazz Search's larger candidate set.
+Automated tests use a synthetic schema-31 tar fixture with recording-to-artist relationships, typed relationship attributes and their credit/text mappings, track → medium → release appearances, unknown-country release dates, and event-to-place venue context. They also check UTF-8 decoding, MBID validation, missing-table rejection, schema-sequence rejection, source-row preservation, output schema/index generation, shell syntax and malformed-row handling. All 56 selected table column maps were checked against the pinned upstream schema-31 DDL. Tests do not claim to validate every row in the production dump. The first local run should use the 23-recording archive scope, and only after reviewing its manifest should we expand to Jazz Search's larger candidate set.
