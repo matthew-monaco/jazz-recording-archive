@@ -18,6 +18,24 @@ SELECT
     l.end_date_year AS relationship_end_year,
     l.end_date_month AS relationship_end_month,
     l.end_date_day AS relationship_end_day,
+    COALESCE((
+        SELECT jsonb_agg(
+            jsonb_build_object(
+                'attribute_type_mbid', lat.gid,
+                'attribute_name', lat.name,
+                'credited_as', lac.credited_as,
+                'text_value', lav.text_value
+            ) ORDER BY lat.name
+        )
+        FROM musicbrainz.link_attribute AS la
+        JOIN musicbrainz.link_attribute_type AS lat
+          ON lat.id = la.attribute_type
+        LEFT JOIN musicbrainz.link_attribute_credit AS lac
+          ON lac.link = la.link AND lac.attribute_type = la.attribute_type
+        LEFT JOIN musicbrainz.link_attribute_text_value AS lav
+          ON lav.link = la.link AND lav.attribute_type = la.attribute_type
+        WHERE la.link = l.id
+    ), '[]'::jsonb) AS relationship_attributes,
     'https://musicbrainz.org/recording/' || r.gid::text AS musicbrainz_source_url
 FROM archive_staging.recording_seed AS seed
 JOIN musicbrainz.recording AS r
