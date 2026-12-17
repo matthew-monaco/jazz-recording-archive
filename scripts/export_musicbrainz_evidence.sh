@@ -18,9 +18,11 @@ uuid = re.compile(r"^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$")
 values = []
 with open(src, encoding="utf-8-sig", newline="") as f:
     rows = list(csv.reader(f))
-for row in rows:
-    if not row:
+for line_number, row in enumerate(rows, start=1):
+    if not row or (len(row) == 1 and not row[0].strip()):
         continue
+    if len(row) != 1:
+        raise SystemExit(f"Expected one MBID column at input line {line_number}.")
     value = row[0].strip()
     if not value or value.lower() in {"recording_mbid", "mbid"}:
         continue
