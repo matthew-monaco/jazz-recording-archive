@@ -35,7 +35,7 @@ MusicBrainz artist credits are not assumed to be complete session personnel. Rec
 
 ## Output bundle
 
-- manifest.json: snapshot name, schema and replication sequence, requested/matched/missing MBID counts, table row counts and evidence policy.
+- manifest.json: snapshot identifier, schema and replication sequence, requested/matched/missing MBID counts, table row counts and evidence policy.
 - requested_mbids.txt and missing_mbids.txt.
 - One TSV per selected upstream table, containing original source rows.
 - recording_scope.tsv: requested versus one-hop-related recording identity.
