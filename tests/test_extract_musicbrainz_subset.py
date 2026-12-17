@@ -40,6 +40,10 @@ def test_end_to_end_minimal_recording_extract(tmp_path, monkeypatch):
     assert subprocess.run(["bash", "-n", str(output / "load.sh")], check=False).returncode == 0
     assert not list(output.glob(".mb-stage-*"))
 
+def test_utf8_source_values_are_decoded_without_loss():
+    row = [b"42", TARGET.encode(), "Café del Mar".encode("utf-8"), b"9", b"182000", b"", b"0", b"2026-12-16 00:00:00+00", b"false"]
+    assert extract.val(row, "recording", "name") == "Café del Mar"
+
 def test_rejects_wrong_schema_sequence(tmp_path):
     import pytest
     archive = tmp_path / "wrong.tar.bz2"
