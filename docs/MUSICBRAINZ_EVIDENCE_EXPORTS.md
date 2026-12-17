@@ -31,8 +31,8 @@ The runner writes:
 | CSV | Contents |
 |---|---|
 | musicbrainz_recording_seed_coverage.csv | Every requested MBID, including explicit not-found-in-snapshot results |
-| musicbrainz_recording_core.csv | Recording identity, duration, artist credit, artist life-date candidates, ISRCs |
-| musicbrainz_recording_performers.csv | Recording-to-artist relationship assertions, relationship type, dates and typed attributes |
+| musicbrainz_recording_core.csv | Recording identity, duration, artist credit, artist life-date candidates, ISRCs and MusicBrainz-calculated first-release-date candidate |
+| musicbrainz_recording_performers.csv | Recording-to-artist relationship assertions, relationship type, dates, typed attributes, credited-as names and text values |
 | musicbrainz_recording_instruments.csv | Direct instrument-to-recording relationships |
 | musicbrainz_recording_work_credits.csv | Recording-to-work links and work-to-artist role relationships |
 | musicbrainz_recording_release_appearances.csv | Release track appearances with track and release artist credits, release-group type, country/date and MusicBrainz-calculated release-date evidence, labels and catalogue numbers |
