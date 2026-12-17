@@ -8,8 +8,8 @@ SELECT
     r.length AS recording_length_ms,
     ac.gid AS artist_credit_mbid,
     ac.name AS artist_credit_name,
-    COALESCE(
-        jsonb_agg(
+    COALESCE((
+        SELECT jsonb_agg(
             jsonb_build_object(
                 'artist_mbid', a.gid,
                 'artist_name', acn.name,
@@ -22,20 +22,20 @@ SELECT
                 'death_day', a.end_date_day,
                 'artist_disambiguation', a.comment
             ) ORDER BY acn.position
-        ) FILTER (WHERE acn.artist IS NOT NULL),
-        '[]'::jsonb
-    ) AS credited_artists,
-    COALESCE(string_agg(DISTINCT i.isrc, ';' ORDER BY i.isrc), '') AS isrcs,
+        )
+        FROM musicbrainz.artist_credit_name AS acn
+        JOIN musicbrainz.artist AS a ON a.id = acn.artist
+        WHERE acn.artist_credit = ac.id
+    ), '[]'::jsonb) AS credited_artists,
+    COALESCE((
+        SELECT string_agg(DISTINCT i.isrc, ';' ORDER BY i.isrc)
+        FROM musicbrainz.isrc AS i
+        WHERE i.recording = r.id
+    ), '') AS isrcs,
     'https://musicbrainz.org/recording/' || r.gid::text AS musicbrainz_source_url
 FROM musicbrainz.recording AS r
 JOIN archive_staging.recording_seed AS seed
   ON seed.recording_mbid = r.gid
 JOIN musicbrainz.artist_credit AS ac
   ON ac.id = r.artist_credit
-LEFT JOIN musicbrainz.artist_credit_name AS acn
-  ON acn.artist_credit = ac.id
-LEFT JOIN musicbrainz.artist AS a
-  ON a.id = acn.artist
-LEFT JOIN musicbrainz.isrc AS i
-  ON i.recording = r.id
-GROUP BY r.id, r.gid, r.name, r.comment, r.length, ac.gid, ac.name
+ORDER BY r.gid
