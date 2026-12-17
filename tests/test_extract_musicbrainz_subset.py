@@ -113,11 +113,11 @@ def test_target_mbids_are_validated(tmp_path):
     with pytest.raises(ValueError,match="Invalid MBID"): extract.targets_from(args)
 
 def test_source_column_map_matches_pinned_recording_layout():
-    assert len(extract.C) == 54
+    assert len(extract.C) == 52
     assert "recording_first_release_date" not in extract.C
     assert "release_first_release_date" not in extract.C
-    assert "l_instrument_recording" in extract.C
-    assert "l_recording_release_group" in extract.C
+    assert "l_instrument_recording" not in extract.C
+    assert "l_recording_release_group" not in extract.C
     assert extract.C["recording"] == ["id","gid","name","artist_credit","length","comment","edits_pending","last_updated","video"]
     assert extract.C["release_unknown_country"] == ["release","date_year","date_month","date_day"]
     assert extract.C["l_event_place"] == ["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"]
