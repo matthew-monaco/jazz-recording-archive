@@ -144,14 +144,38 @@ def main():
     ap.add_argument("--jazz-search-json-gz",type=Path)
     ap.add_argument("--expected-schema",type=int,default=31)
     ap.add_argument("--keep-staging",action="store_true")
+    ap.add_argument("--reuse-staging",action="store_true",help="Resume filtering from the single retained .mb-stage-* directory inside --output; skips archive decompression.")
+    ap.add_argument("--replication-sequence",help="Replication sequence to record when reusing staging from a prior failed run.")
     a=ap.parse_args(); archive=a.archive.resolve()
     if not archive.is_file(): ap.error(f"Archive not found: {archive}")
     wanted=targets_from(a); out=a.output.resolve(); out.mkdir(parents=True,exist_ok=True)
-    if any(out.iterdir()): ap.error(f"Output directory must be empty: {out}")
-    tmp=Path(tempfile.mkdtemp(prefix=".mb-stage-",dir=out)); ok=False
+    existing=list(out.iterdir())
+    if a.reuse_staging:
+        stages=[p for p in existing if p.is_dir() and p.name.startswith(".mb-stage-")]
+        extras=[p for p in existing if p not in stages]
+        if len(stages)!=1 or extras:
+            ap.error(f"--reuse-staging requires exactly one .mb-stage-* directory and no other output files; found {len(stages)} staging directories and {len(extras)} other entries.")
+        tmp=stages[0]
+        staged={p.stem for p in tmp.glob("*.tsv") if p.stem in C}
+        if "recording" not in staged:
+            ap.error(f"Retained staging directory lacks recording.tsv: {tmp}")
+        schema=a.expected_schema
+        replication=a.replication_sequence
+    else:
+        if existing: ap.error(f"Output directory must be empty unless --reuse-staging is supplied: {out}")
+        tmp=Path(tempfile.mkdtemp(prefix=".mb-stage-",dir=out))
+        staged=set()
+        schema=None
+        replication=None
+    ok=False
     try:
         print(f"Requested MBIDs: {len(wanted):,}",flush=True)
-        schema,replication,staged=stage(archive,tmp,a.expected_schema)
+        if not a.reuse_staging:
+            schema,replication,staged=stage(archive,tmp,a.expected_schema)
+        else:
+            print(f"Reusing {len(staged):,} staged core tables; archive decompression skipped.",flush=True)
+            if a.replication_sequence is None:
+                print("WARNING: --replication-sequence omitted; manifest will record null.",flush=True)
         missing_source_tables=sorted(set(C)-staged)
         if missing_source_tables: print("WARNING: source tables absent from dump: "+", ".join(missing_source_tables),flush=True)
         counts={}; primary=set(); credits=set()
