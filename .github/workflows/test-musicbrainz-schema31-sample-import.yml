@@ -167,6 +167,7 @@ jobs:
           import csv, sys
           from pathlib import Path
           root = Path(sys.argv[1])
+          seed_ids = {line.strip() for line in (root.parent / "recording-mbids.txt").read_text().splitlines() if line.strip()}
           expected = {
               "musicbrainz_recording_seed_coverage.csv",
               "musicbrainz_recording_core.csv",
@@ -191,11 +192,17 @@ jobs:
                   raise SystemExit(f"Malformed CSV rows in {name}: {malformed[:5]}")
               if name == "musicbrainz_recording_core.csv" and len(rows) < 2:
                   raise SystemExit("Core export returned no seeded recording rows.")
+              with (root / name).open(encoding="utf-8", newline="") as f:
+                  data_rows = list(csv.DictReader(f))
+              id_column = "requested_recording_mbid" if name == "musicbrainz_recording_seed_coverage.csv" else (
+                  "musicbrainz_recording_mbid" if name == "musicbrainz_spotify_recording_links.csv" else "recording_mbid"
+              )
+              unexpected = sorted({row[id_column] for row in data_rows if row[id_column] not in seed_ids})
+              if unexpected:
+                  raise SystemExit(f"Export {name} contains recordings outside the seed list: {unexpected[:5]}")
               if name == "musicbrainz_recording_seed_coverage.csv":
-                  with (root / name).open(encoding="utf-8", newline="") as f:
-                      coverage = list(csv.DictReader(f))
-                  if len(coverage) != 25 or any(r["lookup_status"] != "found" for r in coverage):
-                      raise SystemExit(f"Unexpected seed coverage result: {coverage}")
+                  if len(data_rows) != 25 or any(r["lookup_status"] != "found" for r in data_rows):
+                      raise SystemExit(f"Unexpected seed coverage result: {data_rows}")
               print(f"{name}: {len(rows)-1} rows; {width} columns")
           PY
       - name: Confirm production archive is untouched
