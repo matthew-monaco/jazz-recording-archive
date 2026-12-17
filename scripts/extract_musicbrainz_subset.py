@@ -60,6 +60,7 @@ C = {
 "country_area":["area"],"iso_3166_1":["area","code"],
 }
 REQUIRED={"recording"}  # Optional source tables are reported in the manifest; derived tables are not in mbdump.tar.bz2.
+GENERATED_OUTPUTS={"manifest.json","missing_mbids.txt","requested_mbids.txt","recording_scope.tsv","schema.sql","indexes.sql","load.sh"} | {t+".tsv" for t in C}
 REL={
 "l_artist_recording":("entity1","entity0","artist"),"l_recording_work":("entity0","entity1","work"),
 "l_recording_url":("entity0","entity1","url"),"l_event_recording":("entity1","entity0","event"),
@@ -155,9 +156,9 @@ def main():
     existing=list(out.iterdir())
     if a.reuse_staging:
         stages=[p for p in existing if p.is_dir() and p.name.startswith(".mb-stage-")]
-        extras=[p for p in existing if p not in stages]
+        extras=[p for p in existing if p not in stages and p.name not in GENERATED_OUTPUTS]
         if len(stages)!=1 or extras:
-            ap.error(f"--reuse-staging requires exactly one .mb-stage-* directory and no other output files; found {len(stages)} staging directories and {len(extras)} other entries.")
+            ap.error(f"--reuse-staging requires exactly one .mb-stage-* directory and no unrecognized output entries; found {len(stages)} staging directories and {len(extras)} unrecognized entries.")
         tmp=stages[0]
         staged={p.stem for p in tmp.glob("*.tsv") if p.stem in C}
         if "recording" not in staged:
@@ -175,8 +176,16 @@ def main():
                 ap.error("Retained staging table files do not match stage_metadata.json.")
             if a.replication_sequence and str(a.replication_sequence)!=str(replication):
                 ap.error("Supplied replication sequence does not match retained stage metadata.")
-        elif a.replication_sequence is None:
-            ap.error("This retained staging predates stage metadata; supply --replication-sequence explicitly.")
+        else:
+            if a.replication_sequence is None:
+                ap.error("This retained staging predates stage metadata; supply --replication-sequence explicitly.")
+            if out.parent.resolve()!=archive.parent.resolve():
+                ap.error("Legacy retained staging can only be resumed when --output is directly inside the supplied dump snapshot directory.")
+        # A previous filtering attempt may have left generated output files. Remove only known
+        # extractor outputs; unknown files are rejected above and are never touched.
+        for p in existing:
+            if p is not tmp and p.name in GENERATED_OUTPUTS and p.is_file():
+                p.unlink()
     else:
         if existing: ap.error(f"Output directory must be empty unless --reuse-staging is supplied: {out}")
         tmp=Path(tempfile.mkdtemp(prefix=".mb-stage-",dir=out))
