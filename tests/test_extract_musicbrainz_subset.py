@@ -19,7 +19,9 @@ def archive_fixture(path, table_rows):
             info = tarfile.TarInfo("mbdump/" + table); info.size = len(data); tar.addfile(info, io.BytesIO(data))
 
 def test_end_to_end_minimal_recording_extract(tmp_path, monkeypatch):
-    archive = tmp_path / "mbdump.tar.bz2"
+    snapshot_dir = tmp_path / "20261216-002810"
+    snapshot_dir.mkdir()
+    archive = snapshot_dir / "mbdump.tar.bz2"
     table_rows = {
         "recording": [tsv_row("recording", [42, TARGET, "Test recording", 9, 182000, "", 0, "2026-12-16 00:00:00+00", "false"])],
         "track": [tsv_row("track", [700, "77777777-7777-4777-8777-777777777777", 42, 800, 1, "1", "Test recording", 9, 182000, 0, "2026-12-16 00:00:00+00", "false"])],
@@ -59,6 +61,7 @@ def test_end_to_end_minimal_recording_extract(tmp_path, monkeypatch):
     manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["schema_sequence"] == 31
     assert manifest["replication_sequence"] == "191282"
+    assert manifest["snapshot_id"] == "20261216-002810"
     assert manifest["requested_mbid_count"] == 1
     assert manifest["matched_requested_mbid_count"] == 1
     assert manifest["missing_requested_mbid_count"] == 0
