@@ -7,7 +7,7 @@ from pathlib import Path
 MBID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 C = {
 "recording":["id","gid","name","artist_credit","length","comment","edits_pending","last_updated","video"],
-"recording_first_release_date":["recording","year","month","day"],"isrc":["id","recording","isrc","edits_pending","created"],
+"isrc":["id","recording","isrc","edits_pending","created"],
 "artist":["id","gid","name","sort_name","begin_date_year","begin_date_month","begin_date_day","end_date_year","end_date_month","end_date_day","type","area","gender","comment","edits_pending","last_updated","ended","begin_area","end_area"],
 "artist_credit":["id","name","artist_count","ref_count","created","edits_pending","gid"],
 "artist_alias":["id","artist","name","locale","edits_pending","last_updated","type","sort_name","begin_date_year","begin_date_month","begin_date_day","end_date_year","end_date_month","end_date_day","primary_for_locale","ended"],
@@ -26,7 +26,7 @@ C = {
 "medium_format":["id","name","parent","child_order","year","has_discids","description","gid"],
 "release_country":["release","country","date_year","date_month","date_day"],
 "release_unknown_country":["release","date_year","date_month","date_day"],
-"release_first_release_date":["release","year","month","day"],
+
 "release_label":["id","release","label","catalog_number","last_updated"],
 "label":["id","gid","name","begin_date_year","begin_date_month","begin_date_day","end_date_year","end_date_month","end_date_day","label_code","type","area","comment","edits_pending","last_updated","ended"],
 "label_type":["id","name","parent","child_order","description","gid"],
@@ -36,12 +36,10 @@ C = {
 "l_recording_url":["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"],
 "l_recording_recording":["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"],
 "l_recording_release":["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"],
-"l_recording_release_group":["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"],
 "l_event_recording":["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"],
 "l_event_place":["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"],
 "l_place_recording":["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"],
 "l_area_recording":["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"],
-"l_instrument_recording":["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"],
 "link":["id","link_type","begin_date_year","begin_date_month","begin_date_day","end_date_year","end_date_month","end_date_day","attribute_count","created","ended"],
 "link_type":["id","parent","child_order","gid","entity_type0","entity_type1","name","description","link_phrase","reverse_link_phrase","long_link_phrase","last_updated","is_deprecated","has_dates","entity0_cardinality","entity1_cardinality"],
 "link_attribute":["link","attribute_type","created"],
@@ -61,13 +59,14 @@ C = {
 "instrument_type":["id","name","parent","child_order","description","gid"],
 "country_area":["area"],"iso_3166_1":["area","code"],
 }
-REQUIRED=set(C)
+REQUIRED={"recording"}  # Optional source tables are reported in the manifest; derived tables are not in mbdump.tar.bz2.
+GENERATED_OUTPUTS={"manifest.json","missing_mbids.txt","requested_mbids.txt","recording_scope.tsv","schema.sql","indexes.sql","load.sh"} | {t+".tsv" for t in C}
 REL={
 "l_artist_recording":("entity1","entity0","artist"),"l_recording_work":("entity0","entity1","work"),
 "l_recording_url":("entity0","entity1","url"),"l_event_recording":("entity1","entity0","event"),
 "l_place_recording":("entity1","entity0","place"),"l_area_recording":("entity1","entity0","area"),
-"l_instrument_recording":("entity1","entity0","instrument"),"l_recording_release":("entity0","entity1","release"),
-"l_recording_release_group":("entity0","entity1","release_group")}
+"l_recording_release":("entity0","entity1","release"),
+}
 
 def val(row,table,col):
     b=row[C[table].index(col)]
@@ -120,8 +119,11 @@ def stage(archive,tmp,expected):
                     with (tmp/(t+".tsv")).open("wb") as dst: shutil.copyfileobj(src,dst,8*1024*1024)
                     found.add(t); print("Staged",t,flush=True)
     if not schema or not schema.isdigit() or int(schema)!=expected: raise ValueError(f"Expected schema {expected}, found {schema!r}")
+    metadata={"schema_sequence":int(schema),"replication_sequence":replication,"staged_tables":sorted(found),
+              "archive_name":archive.name,"archive_size_bytes":archive.stat().st_size}
+    (tmp/"stage_metadata.json").write_text(json.dumps(metadata,indent=2)+"\n",encoding="utf-8")
     missing=REQUIRED-found
-    if missing: raise ValueError("Missing required dump tables: "+", ".join(sorted(missing)))
+    if missing: raise ValueError("Missing required core dump tables: "+", ".join(sorted(missing)))
     return int(schema),replication,found
 
 def select(t,tmp,out,predicate,cb=None,counts=None):
@@ -146,14 +148,61 @@ def main():
     ap.add_argument("--jazz-search-json-gz",type=Path)
     ap.add_argument("--expected-schema",type=int,default=31)
     ap.add_argument("--keep-staging",action="store_true")
+    ap.add_argument("--reuse-staging",action="store_true",help="Resume filtering from the single retained .mb-stage-* directory inside --output; skips archive decompression.")
+    ap.add_argument("--replication-sequence",help="Replication sequence to record when reusing staging from a prior failed run.")
     a=ap.parse_args(); archive=a.archive.resolve()
     if not archive.is_file(): ap.error(f"Archive not found: {archive}")
     wanted=targets_from(a); out=a.output.resolve(); out.mkdir(parents=True,exist_ok=True)
-    if any(out.iterdir()): ap.error(f"Output directory must be empty: {out}")
-    tmp=Path(tempfile.mkdtemp(prefix=".mb-stage-",dir=out)); ok=False
+    existing=list(out.iterdir())
+    if a.reuse_staging:
+        stages=[p for p in existing if p.is_dir() and p.name.startswith(".mb-stage-")]
+        extras=[p for p in existing if p not in stages and (p.name not in GENERATED_OUTPUTS or not p.is_file())]
+        if len(stages)!=1 or extras:
+            ap.error(f"--reuse-staging requires exactly one .mb-stage-* directory and no unrecognized output entries; found {len(stages)} staging directories and {len(extras)} unrecognized entries.")
+        tmp=stages[0]
+        staged={p.stem for p in tmp.glob("*.tsv") if p.stem in C}
+        if "recording" not in staged:
+            ap.error(f"Retained staging directory lacks recording.tsv: {tmp}")
+        metadata_path=tmp/"stage_metadata.json"
+        metadata=json.loads(metadata_path.read_text(encoding="utf-8")) if metadata_path.is_file() else None
+        schema=int(metadata["schema_sequence"]) if metadata else a.expected_schema
+        replication=metadata.get("replication_sequence") if metadata else a.replication_sequence
+        if schema!=a.expected_schema:
+            ap.error(f"Retained staging schema {schema} does not match expected schema {a.expected_schema}.")
+        if metadata:
+            if metadata.get("archive_name")!=archive.name or metadata.get("archive_size_bytes")!=archive.stat().st_size:
+                ap.error("Retained staging metadata does not match the supplied archive name and size.")
+            if set(metadata.get("staged_tables",[]))!=staged:
+                ap.error("Retained staging table files do not match stage_metadata.json.")
+            if a.replication_sequence and str(a.replication_sequence)!=str(replication):
+                ap.error("Supplied replication sequence does not match retained stage metadata.")
+        else:
+            if a.replication_sequence is None:
+                ap.error("This retained staging predates stage metadata; supply --replication-sequence explicitly.")
+            if out.parent.resolve()!=archive.parent.resolve():
+                ap.error("Legacy retained staging can only be resumed when --output is directly inside the supplied dump snapshot directory.")
+        # A previous filtering attempt may have left generated output files. Remove only known
+        # extractor outputs; unknown files are rejected above and are never touched.
+        for p in existing:
+            if p is not tmp and p.name in GENERATED_OUTPUTS and p.is_file():
+                p.unlink()
+    else:
+        if existing: ap.error(f"Output directory must be empty unless --reuse-staging is supplied: {out}")
+        tmp=Path(tempfile.mkdtemp(prefix=".mb-stage-",dir=out))
+        staged=set()
+        schema=None
+        replication=None
+    ok=False
     try:
         print(f"Requested MBIDs: {len(wanted):,}",flush=True)
-        schema,replication,staged=stage(archive,tmp,a.expected_schema)
+        if not a.reuse_staging:
+            schema,replication,staged=stage(archive,tmp,a.expected_schema)
+        else:
+            print(f"Reusing {len(staged):,} staged core tables; archive decompression skipped.",flush=True)
+            if not (tmp/"stage_metadata.json").is_file():
+                print("Using explicit replication sequence for legacy staging without metadata.",flush=True)
+        missing_source_tables=sorted(set(C)-staged)
+        if missing_source_tables: print("WARNING: source tables absent from dump: "+", ".join(missing_source_tables),flush=True)
         counts={}; primary=set(); credits=set()
         for r,_ in rows(tmp/"recording.tsv","recording"):
             gid=val(r,"recording","gid")
@@ -254,13 +303,11 @@ def main():
         select("work",tmp,out,lambda r: val(r,"work","id") in works,
             lambda r: type_ids["work_type"].add(val(r,"work","type")) if val(r,"work","type") else None,counts)
         select("isrc",tmp,out,lambda r: val(r,"isrc","recording") in recids,counts=counts)
-        select("recording_first_release_date",tmp,out,lambda r: val(r,"recording_first_release_date","recording") in recids,counts=counts)
         def country(r):
             x=val(r,"release_country","country")
             if x: areas.add(x)
         select("release_country",tmp,out,lambda r: val(r,"release_country","release") in releases,country,counts)
         select("release_unknown_country",tmp,out,lambda r: val(r,"release_unknown_country","release") in releases,counts=counts)
-        select("release_first_release_date",tmp,out,lambda r: val(r,"release_first_release_date","release") in releases,counts=counts)
         select("url",tmp,out,lambda r: val(r,"url","id") in urls,counts=counts)
         select("link",tmp,out,lambda r: val(r,"link","id") in links,
             lambda r: linktypes.add(val(r,"link","link_type")) if val(r,"link","link_type") else None,counts)
@@ -272,7 +319,7 @@ def main():
         select("link_attribute_text_value",tmp,out,lambda r: val(r,"link_attribute_text_value","link") in links and val(r,"link_attribute_text_value","attribute_type") in attrs,counts=counts)
         select("link_creditable_attribute_type",tmp,out,lambda r: val(r,"link_creditable_attribute_type","attribute_type") in attrs,counts=counts)
         select("link_text_attribute_type",tmp,out,lambda r: val(r,"link_text_attribute_type","attribute_type") in attrs,counts=counts)
-        for t,ids,type_table in (("event",events,"event_type"),("place",places,"place_type"),("area",areas,"area_type"),("instrument",instruments,"instrument_type")):
+        for t,ids,type_table in (("event",events,"event_type"),("place",places,"place_type"),("area",areas,"area_type")):
             def entity_cb(r,t=t,type_table=type_table):
                 x=val(r,t,"type")
                 if x: type_ids[type_table].add(x)
@@ -305,7 +352,7 @@ def main():
         found=set(mbid_by_id.values()) & wanted; missing=sorted(wanted-found)
         (out/"requested_mbids.txt").write_text("\n".join(sorted(wanted))+"\n",encoding="utf-8")
         (out/"missing_mbids.txt").write_text("\n".join(missing)+("\n" if missing else ""),encoding="utf-8")
-        manifest={"source":"MusicBrainz official core dump","archive":archive.name,"snapshot_id":archive.parent.name if re.fullmatch(r"\d{8}-\d{6}",archive.parent.name) else None,"archive_size_bytes":archive.stat().st_size,"schema_sequence":schema,"replication_sequence":replication,"generated_at_utc":datetime.now(timezone.utc).isoformat(),"requested_mbid_count":len(wanted),"matched_requested_mbid_count":len(found),"missing_requested_mbid_count":len(missing),"related_one_hop_recording_count":len(recids-primary),"recording_count_in_extract":len(mbid_by_id),"staged_tables":sorted(staged),"output_table_row_counts":counts,"date_policy":"MusicBrainz first-release and release dates are release evidence candidates, not session dates or proof of earliest historical issue.","identity_policy":"One-hop recording links are retained as related candidates, never auto-merged.","storage_policy":"Selected source rows are copied verbatim; no source values are promoted or normalized."}
+        manifest={"source":"MusicBrainz official core dump","archive":archive.name,"snapshot_id":archive.parent.name if re.fullmatch(r"\d{8}-\d{6}",archive.parent.name) else None,"archive_size_bytes":archive.stat().st_size,"schema_sequence":schema,"replication_sequence":replication,"generated_at_utc":datetime.now(timezone.utc).isoformat(),"requested_mbid_count":len(wanted),"matched_requested_mbid_count":len(found),"missing_requested_mbid_count":len(missing),"related_one_hop_recording_count":len(recids-primary),"recording_count_in_extract":len(mbid_by_id),"staged_tables":sorted(staged),"missing_source_tables":missing_source_tables,"extraction_status":"partial" if missing_source_tables else "complete","output_table_row_counts":counts,"date_policy":"MusicBrainz first-release and release dates are release evidence candidates, not session dates or proof of earliest historical issue.","identity_policy":"One-hop recording links are retained as related candidates, never auto-merged.","storage_policy":"Selected source rows are copied verbatim; no source values are promoted or normalized."}
         (out/"manifest.json").write_text(json.dumps(manifest,indent=2)+"\n",encoding="utf-8")
         print(json.dumps({"requested":len(wanted),"matched":len(found),"missing":len(missing),"related":len(recids-primary),"tables":len(written),"rows":sum(counts.values()),"bundle":str(out)},indent=2),flush=True)
         ok=True

@@ -60,6 +60,8 @@ def test_end_to_end_minimal_recording_extract(tmp_path, monkeypatch):
     extract.main()
     manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["schema_sequence"] == 31
+    assert manifest["extraction_status"] == "complete"
+    assert manifest["missing_source_tables"] == []
     assert manifest["replication_sequence"] == "191282"
     assert manifest["snapshot_id"] == "20261216-002810"
     assert manifest["requested_mbid_count"] == 1
@@ -113,7 +115,11 @@ def test_target_mbids_are_validated(tmp_path):
     with pytest.raises(ValueError,match="Invalid MBID"): extract.targets_from(args)
 
 def test_source_column_map_matches_pinned_recording_layout():
-    assert len(extract.C) == 56
+    assert len(extract.C) == 52
+    assert "recording_first_release_date" not in extract.C
+    assert "release_first_release_date" not in extract.C
+    assert "l_instrument_recording" not in extract.C
+    assert "l_recording_release_group" not in extract.C
     assert extract.C["recording"] == ["id","gid","name","artist_credit","length","comment","edits_pending","last_updated","video"]
     assert extract.C["release_unknown_country"] == ["release","date_year","date_month","date_day"]
     assert extract.C["l_event_place"] == ["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"]
@@ -126,12 +132,75 @@ def test_source_column_map_matches_pinned_recording_layout():
     assert extract.C["link_creditable_attribute_type"] == ["attribute_type"]
     assert extract.C["link_text_attribute_type"] == ["attribute_type"]
 
-def test_rejects_incomplete_selected_table_set(tmp_path):
+def test_accepts_sparse_dump_with_required_recording_table(tmp_path):
     import pytest
     archive = tmp_path / "incomplete.tar.bz2"
     with tarfile.open(archive, "w:bz2") as tar:
         for name, value in (("SCHEMA_SEQUENCE", b"31\n"), ("REPLICATION_SEQUENCE", b"191282\n")):
             info = tarfile.TarInfo(name); info.size = len(value); tar.addfile(info, io.BytesIO(value))
+        data = tsv_row("recording", [42, TARGET, "Test", None, 1000, "", 0, "2026-12-16 00:00:00+00", "false"])
+        info = tarfile.TarInfo("mbdump/recording"); info.size = len(data); tar.addfile(info, io.BytesIO(data))
     stage = tmp_path / "stage"; stage.mkdir()
-    with pytest.raises(ValueError, match="Missing required dump tables"):
+    schema, replication, staged = extract.stage(archive, stage, 31)
+    assert schema == 31 and replication == "191282"
+    assert staged == {"recording"}
+    metadata = json.loads((stage / "stage_metadata.json").read_text(encoding="utf-8"))
+    assert metadata["replication_sequence"] == "191282"
+    assert metadata["staged_tables"] == ["recording"]
+
+def test_reuses_retained_staging_without_rescanning_archive(tmp_path, monkeypatch):
+    snapshot_dir = tmp_path / "20261216-002810"
+    snapshot_dir.mkdir()
+    archive = snapshot_dir / "mbdump.tar.bz2"
+    archive.write_bytes(b"placeholder: staging reuse must not read or decompress this file")
+    archive_json = tmp_path / "archive.json"
+    archive_json.write_text(json.dumps({"recordings": [{"id": TARGET}]}), encoding="utf-8")
+    output = snapshot_dir / "archive-extract"
+    stage = output / ".mb-stage-retained"
+    stage.mkdir(parents=True)
+    (output / "manifest.json").write_text("stale partial output", encoding="utf-8")
+    (stage / "recording.tsv").write_bytes(tsv_row("recording", [42, TARGET, "Retained test", None, 1000, "", 0, "2026-12-16 00:00:00+00", "false"]))
+    (stage / "stage_metadata.json").write_text(json.dumps({"schema_sequence":31,"replication_sequence":"191282","staged_tables":["recording"],"archive_name":archive.name,"archive_size_bytes":archive.stat().st_size}),encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["extract_musicbrainz_subset.py", "--archive", str(archive), "--archive-json", str(archive_json), "--output", str(output), "--reuse-staging"])
+    extract.main()
+    manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["replication_sequence"] == "191282"
+    assert manifest["matched_requested_mbid_count"] == 1
+    assert manifest["output_table_row_counts"]["recording"] == 1
+    assert manifest["extraction_status"] == "partial"
+    assert not stage.exists()
+
+def test_all_selected_column_maps_match_pinned_schema31_ddl():
+    fixture_path = Path(__file__).parent / "fixtures" / "musicbrainz_schema31_selected_columns.json"
+    fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
+    assert fixture["schema_sequence"] == 31
+    assert fixture["upstream_tag"] == "v-2026-09-21.0"
+    assert extract.C == fixture["tables"]
+
+def test_reuses_legacy_retained_staging_with_explicit_replication_sequence(tmp_path, monkeypatch):
+    snapshot_dir = tmp_path / "20261216-002810"
+    snapshot_dir.mkdir()
+    archive = snapshot_dir / "mbdump.tar.bz2"
+    archive.write_bytes(b"placeholder: legacy staging reuse must not decompress")
+    archive_json = tmp_path / "archive.json"
+    archive_json.write_text(json.dumps({"recordings": [{"id": TARGET}]}), encoding="utf-8")
+    output = snapshot_dir / "archive-extract"
+    stage = output / ".mb-stage-legacy"
+    stage.mkdir(parents=True)
+    (stage / "recording.tsv").write_bytes(tsv_row("recording", [42, TARGET, "Legacy staged test", None, 1000, "", 0, "2026-12-16 00:00:00+00", "false"]))
+    monkeypatch.setattr(sys, "argv", ["extract_musicbrainz_subset.py", "--archive", str(archive), "--archive-json", str(archive_json), "--output", str(output), "--reuse-staging", "--replication-sequence", "191282"])
+    extract.main()
+    manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["replication_sequence"] == "191282"
+    assert manifest["matched_requested_mbid_count"] == 1
+    assert not stage.exists()
+
+def test_rejects_dump_without_required_recording_table(tmp_path):
+    import pytest
+    archive = tmp_path / "no-recordings.tar.bz2"
+    with tarfile.open(archive, "w:bz2") as tar:
+        for name, value in (("SCHEMA_SEQUENCE", b"31\n"), ("REPLICATION_SEQUENCE", b"191282\n")):
+            info = tarfile.TarInfo(name); info.size = len(value); tar.addfile(info, io.BytesIO(value))
+    stage = tmp_path / "stage"; stage.mkdir()
+    with pytest.raises(ValueError, match="Missing required core dump tables: recording"):
         extract.stage(archive, stage, 31)

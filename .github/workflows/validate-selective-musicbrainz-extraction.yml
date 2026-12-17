@@ -5,6 +5,7 @@ on:
     paths:
       - "scripts/extract_musicbrainz_subset.py"
       - "tests/test_extract_musicbrainz_subset.py"
+      - "tests/fixtures/musicbrainz_schema31_selected_columns.json"
       - "docs/SELECTIVE_MUSICBRAINZ_EXTRACTION.md"
       - ".github/workflows/validate-selective-musicbrainz-extraction.yml"
   workflow_dispatch:
