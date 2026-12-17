@@ -113,7 +113,11 @@ def test_target_mbids_are_validated(tmp_path):
     with pytest.raises(ValueError,match="Invalid MBID"): extract.targets_from(args)
 
 def test_source_column_map_matches_pinned_recording_layout():
-    assert len(extract.C) == 56
+    assert len(extract.C) == 54
+    assert "recording_first_release_date" not in extract.C
+    assert "release_first_release_date" not in extract.C
+    assert "l_instrument_recording" in extract.C
+    assert "l_recording_release_group" in extract.C
     assert extract.C["recording"] == ["id","gid","name","artist_credit","length","comment","edits_pending","last_updated","video"]
     assert extract.C["release_unknown_country"] == ["release","date_year","date_month","date_day"]
     assert extract.C["l_event_place"] == ["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"]
@@ -126,12 +130,15 @@ def test_source_column_map_matches_pinned_recording_layout():
     assert extract.C["link_creditable_attribute_type"] == ["attribute_type"]
     assert extract.C["link_text_attribute_type"] == ["attribute_type"]
 
-def test_rejects_incomplete_selected_table_set(tmp_path):
+def test_accepts_sparse_dump_with_required_recording_table(tmp_path):
     import pytest
     archive = tmp_path / "incomplete.tar.bz2"
     with tarfile.open(archive, "w:bz2") as tar:
         for name, value in (("SCHEMA_SEQUENCE", b"31\n"), ("REPLICATION_SEQUENCE", b"191282\n")):
             info = tarfile.TarInfo(name); info.size = len(value); tar.addfile(info, io.BytesIO(value))
     stage = tmp_path / "stage"; stage.mkdir()
-    with pytest.raises(ValueError, match="Missing required dump tables"):
-        extract.stage(archive, stage, 31)
+    data = b"42\\t11111111-1111-4111-8111-111111111111\\tTest\\t\\N\\t1000\\t\\t0\\t2026-12-16 00:00:00+00\\tfalse\\n"
+    info = tarfile.TarInfo("mbdump/recording"); info.size = len(data); tar.addfile(info, io.BytesIO(data))
+    schema, replication, staged = extract.stage(archive, stage, 31)
+    assert schema == 31 and replication == "191282"
+    assert staged == {"recording"}
