@@ -8,7 +8,9 @@ on:
       - 'database/queries/**'
       - 'tests/**'
       - 'docs/BULK_MUSICBRAINZ_PIPELINE.md'
+      - 'docs/MUSICBRAINZ_EVIDENCE_EXPORTS.md'
       - '.github/workflows/validate-bulk-musicbrainz-pipeline.yml'
+      - '.github/workflows/test-musicbrainz-schema31-sample-import.yml'
 
 permissions:
   contents: read
@@ -17,10 +19,9 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out pipeline branch
+      - name: Check out pull request branch
         uses: actions/checkout@v5
         with:
-          ref: bulk-musicbrainz-source-pipeline
           fetch-depth: 0
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -30,14 +31,20 @@ jobs:
         run: |
           python -m py_compile scripts/check_musicbrainz_dump_schema.py
           python -m unittest discover -s tests -p 'test_check_musicbrainz_dump_schema.py' -v
-      - name: Validate import shell script
-        run: bash -n scripts/import_musicbrainz_core.sh
+      - name: Validate import and export shell scripts
+        run: |
+          bash -n scripts/import_musicbrainz_core.sh
+          bash -n scripts/export_musicbrainz_evidence.sh
       - name: Validate SQL and pinned source references
         run: |
           grep -q "7e41ef12-a124-4324-afdb-fdbae687a89c" database/queries/musicbrainz_spotify_recording_links.sql
           grep -q "2feec60638f371f1a2fbcd544df5a4db02c5f2f2" scripts/import_musicbrainz_core.sh
           grep -q "v-2026-09-21.0" scripts/import_musicbrainz_core.sh
-          echo "SQL relationship ID and pinned importer/schema references present."
+          grep -q "archive_staging.recording_seed" database/queries/musicbrainz_spotify_recording_links.sql
+          grep -q "link_attribute_text_value" database/queries/musicbrainz_recording_performers.sql
+          grep -q "recording_first_release_date" database/queries/musicbrainz_recording_core.sql
+          grep -q "release_first_release_date" database/queries/musicbrainz_recording_release_appearances.sql
+          echo "Seed scoping, relationship attributes, date evidence and pinned source references present."
       - name: Confirm no production archive changes
         run: |
           git diff --exit-code origin/main -- src/data/archive.json src/App.tsx
