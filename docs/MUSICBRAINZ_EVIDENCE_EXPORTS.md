@@ -50,8 +50,13 @@ The script does not modify the website's src/data/archive.json or curated record
    unrelated release-level or artist-level credits.
 4. A recording-to-work relationship does not identify composers by itself. Follow the
    work-to-artist link and retain the exact role (composer, lyricist, arranger, etc.).
-5. A release date is not a recording date. MusicBrainz's calculated recording/release first-release dates are useful candidates, not proof of the earliest historical issue. Earliest release is a historical conclusion,
-   not simply the minimum date string in MusicBrainz.
+5. A release date is not a recording date. The core export derives MusicBrainz's calculated
+   recording first-release-date candidate directly from core release-event, track and
+   medium tables. It mirrors the upstream calculation (including exclusion of withdrawn
+   releases) without relying on the derived materialized date tables, which are not
+   populated by a core-dump import alone. These dates are useful candidates, not proof of
+   the earliest historical issue. Earliest release is a historical conclusion, not simply
+   the minimum date string in MusicBrainz.
 6. Event/place relationships can support a session hypothesis but do not automatically
    establish a recording date or venue.
 7. Preserve conflicting source assertions; do not auto-merge uncertain recording
@@ -61,8 +66,9 @@ The script does not modify the website's src/data/archive.json or curated record
 
 ## Validation boundary
 
-The existing schema-31 GitHub Actions sample-import test proves the pinned importer and
-schema work against the tested official sample fixture. The first full dump import remains
-a separate guarded compatibility test. The export SQL must still be run against that
-imported database and its row counts/errors reviewed before curation. A successful sample
-import is not proof that every full-dump table or every query here has been exercised.
+The schema-31 sample-import workflow exercises the exports against an official sample
+database. The recording-core query's first-release-date calculation is compared with
+MusicBrainz's own materialized-table build functions after those tables are populated in
+the disposable test database. The first full dump import remains a separate guarded
+compatibility test. A successful sample import is not proof that every full-dump table or
+every query here has been exercised.
