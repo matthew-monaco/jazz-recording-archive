@@ -4,7 +4,7 @@
 
 The full MusicBrainz core importer remains available as a fallback. This is the preferred path for the current workstation: it creates a recording-scoped subset from the already-downloaded official core dump, without importing the full MusicBrainz database.
 
-The extractor scans the compressed tar archive once, stages whichever of the selected schema-31 core TSV tables are present (only the recording table is mandatory), and refuses to proceed only if the required recording table is absent; optional tables with no exported rows are skipped. It then filters the staged rows by explicit recording MBIDs. Selected upstream rows are copied verbatim. The generated PostgreSQL schema uses upstream column names and order, represented as TEXT to avoid coercing or silently changing source values. This is a compact evidence extract, not a partial MusicBrainz mirror; upstream foreign keys are intentionally not installed.
+The extractor scans the compressed tar archive once, stages whichever of the selected schema-31 core TSV tables are present (only the recording table is mandatory), and refuses to proceed only if the required recording table is absent. Missing selected source tables are explicitly listed in the manifest and mark the extract as `partial`; they are never silently treated as complete. It then filters the staged rows by explicit recording MBIDs. Selected upstream rows are copied verbatim. The generated PostgreSQL schema uses upstream column names and order, represented as TEXT to avoid coercing or silently changing source values. This is a compact evidence extract, not a partial MusicBrainz mirror; upstream foreign keys are intentionally not installed.
 
 ## Inputs
 
@@ -12,11 +12,11 @@ The extractor scans the compressed tar archive once, stages whichever of the sel
 - Repeat --mbid-list path.txt for newline-delimited MBIDs; blank lines and # comments are ignored.
 - --jazz-search-json-gz /path/to/jazz.json.gz reads recs[].i from the Jazz Search export.
 
-The current 23-recording archive is the first validation scope. Jazz Search's larger corpus can then be used for broader candidate extraction. Its complete flag refers to completion of its discovered artist list, not the universe of jazz recordings.
+The current 23-recording archive is the first validation scope. The `recording` table is required; other selected core tables are staged when present and listed as missing when absent. Jazz Search's larger corpus can then be used for broader candidate extraction. Its complete flag refers to completion of its discovered artist list, not the universe of jazz recordings.
 
 ## Extracted evidence
 
-The selected closure includes:
+The selected closure includes whatever source evidence is present in the dump. Missing source tables are reported in `manifest.json`; a `partial` status means that evidence from those tables is unavailable and must not be interpreted as a negative result. The selected closure includes:
 
 - recording identity, title, disambiguation, duration and ISRCs;
 - artist credits, credited name components, artist identity, aliases, and life-date fields;
