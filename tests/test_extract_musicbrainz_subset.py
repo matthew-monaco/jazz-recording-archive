@@ -20,7 +20,7 @@ def archive_fixture(path, recording_rows):
 
 def test_end_to_end_minimal_recording_extract(tmp_path, monkeypatch):
     archive = tmp_path / "mbdump.tar.bz2"
-    archive_fixture(archive, [tsv_row("recording", [42, TARGET, "Test recording", 9, 182000, "", 0, "2026-12-16 00:00:00+00", False])])
+    archive_fixture(archive, [tsv_row("recording", [42, TARGET, "Test recording", 9, 182000, "", 0, "2026-12-16 00:00:00+00", "false"])])
     archive_json = tmp_path / "archive.json"
     archive_json.write_text(json.dumps({"recordings": [{"id": TARGET}]}), encoding="utf-8")
     output = tmp_path / "extract"
