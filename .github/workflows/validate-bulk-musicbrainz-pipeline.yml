@@ -41,6 +41,7 @@ jobs:
           grep -q "2feec60638f371f1a2fbcd544df5a4db02c5f2f2" scripts/import_musicbrainz_core.sh
           grep -q "v-2026-09-21.0" scripts/import_musicbrainz_core.sh
           grep -q "archive_staging.recording_seed" database/queries/musicbrainz_spotify_recording_links.sql
+          grep -q "not_found_in_snapshot" database/queries/musicbrainz_recording_seed_coverage.sql
           grep -q "link_attribute_text_value" database/queries/musicbrainz_recording_performers.sql
           grep -q "recording_first_release_date" database/queries/musicbrainz_recording_core.sql
           grep -q "release_first_release_date" database/queries/musicbrainz_recording_release_appearances.sql
