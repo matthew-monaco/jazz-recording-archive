@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - bulk-musicbrainz-source-pipeline
-      - bulk-musicbrainz-evidence-exports
     paths:
       - 'scripts/**'
       - 'database/queries/**'
@@ -19,6 +18,10 @@ on:
       - 'tests/**'
       - '.github/workflows/test-musicbrainz-schema31-sample-import.yml'
   workflow_dispatch:
+
+concurrency:
+  group: musicbrainz-schema31-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
