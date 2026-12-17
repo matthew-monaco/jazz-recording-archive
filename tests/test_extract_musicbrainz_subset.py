@@ -176,3 +176,21 @@ def test_all_selected_column_maps_match_pinned_schema31_ddl():
     assert fixture["schema_sequence"] == 31
     assert fixture["upstream_tag"] == "v-2026-09-21.0"
     assert extract.C == fixture["tables"]
+
+def test_reuses_legacy_retained_staging_with_explicit_replication_sequence(tmp_path, monkeypatch):
+    snapshot_dir = tmp_path / "20261216-002810"
+    snapshot_dir.mkdir()
+    archive = snapshot_dir / "mbdump.tar.bz2"
+    archive.write_bytes(b"placeholder: legacy staging reuse must not decompress")
+    archive_json = tmp_path / "archive.json"
+    archive_json.write_text(json.dumps({"recordings": [{"id": TARGET}]}), encoding="utf-8")
+    output = snapshot_dir / "archive-extract"
+    stage = output / ".mb-stage-legacy"
+    stage.mkdir(parents=True)
+    (stage / "recording.tsv").write_bytes(tsv_row("recording", [42, TARGET, "Legacy staged test", None, 1000, "", 0, "2026-12-16 00:00:00+00", "false"]))
+    monkeypatch.setattr(sys, "argv", ["extract_musicbrainz_subset.py", "--archive", str(archive), "--archive-json", str(archive_json), "--output", str(output), "--reuse-staging", "--replication-sequence", "191282"])
+    extract.main()
+    manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["replication_sequence"] == "191282"
+    assert manifest["matched_requested_mbid_count"] == 1
+    assert not stage.exists()
