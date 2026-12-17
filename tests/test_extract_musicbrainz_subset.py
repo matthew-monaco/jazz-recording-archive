@@ -156,6 +156,7 @@ def test_reuses_retained_staging_without_rescanning_archive(tmp_path, monkeypatc
     output = snapshot_dir / "archive-extract"
     stage = output / ".mb-stage-retained"
     stage.mkdir(parents=True)
+    (output / "manifest.json").write_text("stale partial output", encoding="utf-8")
     (stage / "recording.tsv").write_bytes(tsv_row("recording", [42, TARGET, "Retained test", None, 1000, "", 0, "2026-12-16 00:00:00+00", "false"]))
     (stage / "stage_metadata.json").write_text(json.dumps({"schema_sequence":31,"replication_sequence":"191282","staged_tables":["recording"],"archive_name":archive.name,"archive_size_bytes":archive.stat().st_size}),encoding="utf-8")
     monkeypatch.setattr(sys, "argv", ["extract_musicbrainz_subset.py", "--archive", str(archive), "--archive-json", str(archive_json), "--output", str(output), "--reuse-staging"])
