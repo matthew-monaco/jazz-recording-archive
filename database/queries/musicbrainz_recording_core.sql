@@ -23,25 +23,37 @@ WITH seed_recordings AS (
     JOIN archive_staging.recording_seed AS seed
       ON seed.recording_mbid = r.gid
 ),
+seed_releases AS (
+    SELECT DISTINCT medium.release
+    FROM seed_recordings AS seeded
+    JOIN musicbrainz.track AS track
+      ON track.recording = seeded.id
+    JOIN musicbrainz.medium AS medium
+      ON medium.id = track.medium
+),
 release_date_candidates AS (
     SELECT
-        release,
-        date_year AS year,
-        date_month AS month,
-        date_day AS day
-    FROM musicbrainz.release_country
-    WHERE date_year IS NOT NULL
-       OR date_month IS NOT NULL
-       OR date_day IS NOT NULL
+        release_country.release,
+        release_country.date_year AS year,
+        release_country.date_month AS month,
+        release_country.date_day AS day
+    FROM musicbrainz.release_country AS release_country
+    JOIN seed_releases AS seeded
+      ON seeded.release = release_country.release
+    WHERE release_country.date_year IS NOT NULL
+       OR release_country.date_month IS NOT NULL
+       OR release_country.date_day IS NOT NULL
 
     UNION ALL
 
     SELECT
-        release,
-        date_year AS year,
-        date_month AS month,
-        date_day AS day
-    FROM musicbrainz.release_unknown_country
+        release_unknown_country.release,
+        release_unknown_country.date_year AS year,
+        release_unknown_country.date_month AS month,
+        release_unknown_country.date_day AS day
+    FROM musicbrainz.release_unknown_country AS release_unknown_country
+    JOIN seed_releases AS seeded
+      ON seeded.release = release_unknown_country.release
 ),
 release_first_dates AS (
     SELECT DISTINCT ON (candidate.release)
