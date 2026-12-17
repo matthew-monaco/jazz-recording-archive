@@ -44,6 +44,7 @@ psql "$MB_DATABASE_URL" -X -v ON_ERROR_STOP=1 <<SQL
 \\copy archive_staging.recording_seed(recording_mbid) FROM '$NORMALIZED_SEEDS' WITH (FORMAT text)
 SQL
 queries=(
+  musicbrainz_recording_seed_coverage
   musicbrainz_recording_core
   musicbrainz_recording_performers
   musicbrainz_recording_instruments
