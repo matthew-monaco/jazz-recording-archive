@@ -118,6 +118,9 @@ def stage(archive,tmp,expected):
                     with (tmp/(t+".tsv")).open("wb") as dst: shutil.copyfileobj(src,dst,8*1024*1024)
                     found.add(t); print("Staged",t,flush=True)
     if not schema or not schema.isdigit() or int(schema)!=expected: raise ValueError(f"Expected schema {expected}, found {schema!r}")
+    metadata={"schema_sequence":int(schema),"replication_sequence":replication,"staged_tables":sorted(found),
+              "archive_name":archive.name,"archive_size_bytes":archive.stat().st_size}
+    (tmp/"stage_metadata.json").write_text(json.dumps(metadata,indent=2)+"\\n",encoding="utf-8")
     missing=REQUIRED-found
     if missing: raise ValueError("Missing required core dump tables: "+", ".join(sorted(missing)))
     return int(schema),replication,found
@@ -159,8 +162,21 @@ def main():
         staged={p.stem for p in tmp.glob("*.tsv") if p.stem in C}
         if "recording" not in staged:
             ap.error(f"Retained staging directory lacks recording.tsv: {tmp}")
-        schema=a.expected_schema
-        replication=a.replication_sequence
+        metadata_path=tmp/"stage_metadata.json"
+        metadata=json.loads(metadata_path.read_text(encoding="utf-8")) if metadata_path.is_file() else None
+        schema=int(metadata["schema_sequence"]) if metadata else a.expected_schema
+        replication=metadata.get("replication_sequence") if metadata else a.replication_sequence
+        if schema!=a.expected_schema:
+            ap.error(f"Retained staging schema {schema} does not match expected schema {a.expected_schema}.")
+        if metadata:
+            if metadata.get("archive_name")!=archive.name or metadata.get("archive_size_bytes")!=archive.stat().st_size:
+                ap.error("Retained staging metadata does not match the supplied archive name and size.")
+            if set(metadata.get("staged_tables",[]))!=staged:
+                ap.error("Retained staging table files do not match stage_metadata.json.")
+            if a.replication_sequence and str(a.replication_sequence)!=str(replication):
+                ap.error("Supplied replication sequence does not match retained stage metadata.")
+        elif a.replication_sequence is None:
+            ap.error("This retained staging predates stage metadata; supply --replication-sequence explicitly.")
     else:
         if existing: ap.error(f"Output directory must be empty unless --reuse-staging is supplied: {out}")
         tmp=Path(tempfile.mkdtemp(prefix=".mb-stage-",dir=out))
@@ -174,8 +190,8 @@ def main():
             schema,replication,staged=stage(archive,tmp,a.expected_schema)
         else:
             print(f"Reusing {len(staged):,} staged core tables; archive decompression skipped.",flush=True)
-            if a.replication_sequence is None:
-                print("WARNING: --replication-sequence omitted; manifest will record null.",flush=True)
+            if not (tmp/"stage_metadata.json").is_file():
+                print("Using explicit replication sequence for legacy staging without metadata.",flush=True)
         missing_source_tables=sorted(set(C)-staged)
         if missing_source_tables: print("WARNING: source tables absent from dump: "+", ".join(missing_source_tables),flush=True)
         counts={}; primary=set(); credits=set()
