@@ -12,11 +12,11 @@ The extractor scans the compressed tar archive once, stages whichever of the sel
 - Repeat --mbid-list path.txt for newline-delimited MBIDs; blank lines and # comments are ignored.
 - --jazz-search-json-gz /path/to/jazz.json.gz reads recs[].i from the Jazz Search export.
 
-The current 23-recording archive is the first validation scope. The `recording` table is required; other selected core tables are staged when present and listed as missing when absent. Jazz Search's larger corpus can then be used for broader candidate extraction. Its complete flag refers to completion of its discovered artist list, not the universe of jazz recordings.
+The current 23-recording archive is the first validation scope. The `recording` table is required; selected core tables are staged when present and any genuinely missing core table is listed in the manifest. Derived and documentation-only tables are not expected. Jazz Search's larger corpus can then be used for broader candidate extraction. Its complete flag refers to completion of its discovered artist list, not the universe of jazz recordings.
 
 ## Extracted evidence
 
-The selected closure includes whatever source evidence is present in the dump. Missing source tables are reported in `manifest.json`; a `partial` status means that evidence from those tables is unavailable and must not be interpreted as a negative result. The selected closure includes:
+The selected closure includes source evidence from core tables. The documentation-only `l_instrument_recording` table is not shipped in the core dump; instrument evidence is retained where it appears as attributes on recording-to-artist links. Release-group context is derived through track → medium → release → release group. Missing source tables are reported in `manifest.json`; a `partial` status means that expected core-table evidence is unavailable and must not be interpreted as a negative result. The selected closure includes:
 
 - recording identity, title, disambiguation, duration and ISRCs;
 - artist credits, credited name components, artist identity, aliases, and life-date fields;
@@ -25,7 +25,7 @@ The selected closure includes whatever source evidence is present in the dump. M
 - track → medium → release appearances, known- and unknown-country issue-date assertions, labels and catalogue numbers;
 - release status/packaging, release-group primary type, medium format, and artist/work/event/place/area/instrument/label type vocabularies;
 - direct recording URLs, including any MusicBrainz-linked Spotify track URLs;
-- recording-to-place/event/area/instrument relationships when present.
+- recording-to-place/event/area relationships when present; direct recording-to-instrument link tables are not shipped in the core dump.
 
 Original numeric IDs and MBIDs are retained. One-hop recording-to-recording relationships and related recording identity rows are retained as context, not merged identities. The extraction does not recursively expand that graph.
 
@@ -59,4 +59,4 @@ To load the completed bundle, set MB_DATABASE_URL securely in the shell and run 
 
 ## Validation boundary
 
-Automated tests use a synthetic schema-31 tar fixture with recording-to-artist relationships, typed relationship attributes and their credit/text mappings, track → medium → release appearances, unknown-country release dates, and event-to-place venue context. They also check UTF-8 decoding, MBID validation, missing-table rejection, schema-sequence rejection, source-row preservation, output schema/index generation, shell syntax and malformed-row handling. All 56 selected table column maps were checked against the pinned upstream schema-31 DDL. Tests do not claim to validate every row in the production dump. The first local run should use the 23-recording archive scope, and only after reviewing its manifest should we expand to Jazz Search's larger candidate set.
+Automated tests use a synthetic schema-31 tar fixture with recording-to-artist relationships, typed relationship attributes and their credit/text mappings, track → medium → release appearances, unknown-country release dates, and event-to-place venue context. They also check UTF-8 decoding, MBID validation, missing-table rejection, schema-sequence rejection, source-row preservation, output schema/index generation, shell syntax and malformed-row handling. Selected source-table column maps are pinned to schema 31; the official dump inventory distinguishes core tables from derived and documentation-only tables. Tests do not claim to validate every row in the production dump. The first local run should use the 23-recording archive scope, and only after reviewing its manifest should we expand to Jazz Search's larger candidate set.
