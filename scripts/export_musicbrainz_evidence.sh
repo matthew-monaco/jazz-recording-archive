@@ -63,7 +63,7 @@ for name in "${queries[@]}"; do
     printf '\n) TO STDOUT WITH (FORMAT CSV, HEADER TRUE);\n'
   } > "$copy_sql"
   echo "Exporting $name ..."
-  if ! psql "$MB_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "$copy_sql" > "$output_file"; then
+  if ! psql "$MB_DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -f "$copy_sql" > "$output_file"; then
     rm -f "$copy_sql" "$output_file"
     echo "Export failed for $name; see PostgreSQL error above." >&2
     exit 1
