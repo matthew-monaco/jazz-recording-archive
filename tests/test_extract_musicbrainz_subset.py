@@ -70,3 +70,5 @@ def test_source_column_map_matches_pinned_recording_layout():
     assert "artist_alias" in extract.C
     assert "release_status" in extract.C
     assert "medium_format" in extract.C
+    assert extract.C["link_attribute_credit"] == ["link","attribute_type","credited_as"]
+    assert extract.C["link_attribute_text_value"] == ["link","attribute_type","text_value"]
