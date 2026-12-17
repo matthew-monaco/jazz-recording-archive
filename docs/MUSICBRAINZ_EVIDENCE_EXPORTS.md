@@ -34,7 +34,7 @@ The runner writes:
 | musicbrainz_recording_performers.csv | Recording-to-artist relationship assertions, relationship type, dates and typed attributes |
 | musicbrainz_recording_instruments.csv | Direct instrument-to-recording relationships |
 | musicbrainz_recording_work_credits.csv | Recording-to-work links and work-to-artist role relationships |
-| musicbrainz_recording_release_appearances.csv | Release track appearances with track and release artist credits, date/country/label/catalogue evidence |
+| musicbrainz_recording_release_appearances.csv | Release track appearances with track and release artist credits, release-group type, country/date and MusicBrainz-calculated release-date evidence, labels and catalogue numbers |
 | musicbrainz_recording_session_context.csv | Event, place and area relationship clues |
 | musicbrainz_spotify_recording_links.csv | Direct Spotify track URLs recorded in MusicBrainz |
 
@@ -49,7 +49,7 @@ The script does not modify the website's src/data/archive.json or curated record
    unrelated release-level or artist-level credits.
 4. A recording-to-work relationship does not identify composers by itself. Follow the
    work-to-artist link and retain the exact role (composer, lyricist, arranger, etc.).
-5. A release date is not a recording date. Earliest release is a historical conclusion,
+5. A release date is not a recording date. MusicBrainz's calculated recording/release first-release dates are useful candidates, not proof of the earliest historical issue. Earliest release is a historical conclusion,
    not simply the minimum date string in MusicBrainz.
 6. Event/place relationships can support a session hypothesis but do not automatically
    establish a recording date or venue.
