@@ -44,6 +44,8 @@ C = {
 "link_type":["id","parent","child_order","gid","entity_type0","entity_type1","name","description","link_phrase","reverse_link_phrase","long_link_phrase","last_updated","is_deprecated","has_dates","entity0_cardinality","entity1_cardinality"],
 "link_attribute":["link","attribute_type","created"],
 "link_attribute_type":["id","parent","root","child_order","gid","name","description","last_updated"],
+"link_attribute_credit":["link","attribute_type","credited_as"],
+"link_attribute_text_value":["link","attribute_type","text_value"],
 "url":["id","gid","url","edits_pending","last_updated"],
 "event":["id","gid","name","begin_date_year","begin_date_month","begin_date_day","end_date_year","end_date_month","end_date_day","time","type","cancelled","setlist","comment","edits_pending","last_updated","ended"],
 "event_type":["id","name","parent","child_order","description","gid"],
@@ -81,7 +83,9 @@ def targets_from(args):
         d=json.loads(args.archive_json.read_text(encoding="utf-8"))
         for r in d.get("recordings",[]):
             x=r.get("id") or r.get("identifiers",{}).get("musicbrainz")
-            if x and MBID.fullmatch(x): ids.add(x.lower())
+            if x:
+                if not MBID.fullmatch(x): raise ValueError(f"Invalid archive recording MBID: {x}")
+                ids.add(x.lower())
     for p in args.mbid_list:
         for line in p.read_text(encoding="utf-8").splitlines():
             x=line.split("#",1)[0].strip()
@@ -89,7 +93,11 @@ def targets_from(args):
             if x: ids.add(x.lower())
     if args.jazz_search_json_gz:
         with gzip.open(args.jazz_search_json_gz,"rt",encoding="utf-8") as f: d=json.load(f)
-        ids.update(r["i"].lower() for r in d.get("recs",[]) if r.get("i") and MBID.fullmatch(r["i"]))
+        for r in d.get("recs",[]):
+            x=r.get("i")
+            if x:
+                if not MBID.fullmatch(x): raise ValueError(f"Invalid Jazz Search recording MBID: {x}")
+                ids.add(x.lower())
     if not ids: raise ValueError("No MBIDs supplied.")
     return ids
 
@@ -248,6 +256,8 @@ def main():
             lambda r: attrs.add(val(r,"link_attribute","attribute_type")) if val(r,"link_attribute","attribute_type") else None,counts)
         select("link_type",tmp,out,lambda r: val(r,"link_type","id") in linktypes,counts=counts)
         select("link_attribute_type",tmp,out,lambda r: val(r,"link_attribute_type","id") in attrs,counts=counts)
+        select("link_attribute_credit",tmp,out,lambda r: val(r,"link_attribute_credit","link") in links and val(r,"link_attribute_credit","attribute_type") in attrs,counts=counts)
+        select("link_attribute_text_value",tmp,out,lambda r: val(r,"link_attribute_text_value","link") in links and val(r,"link_attribute_text_value","attribute_type") in attrs,counts=counts)
         for t,ids,type_table in (("event",events,"event_type"),("place",places,"place_type"),("area",areas,"area_type"),("instrument",instruments,"instrument_type")):
             def entity_cb(r,t=t,type_table=type_table):
                 x=val(r,t,"type")
