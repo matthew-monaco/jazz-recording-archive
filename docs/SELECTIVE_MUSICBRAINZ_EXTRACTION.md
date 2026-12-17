@@ -1,0 +1,53 @@
+# Selective MusicBrainz core-dump extraction
+
+## Purpose
+
+The full MusicBrainz core importer remains available as a fallback. This is the preferred path for the current workstation: it creates a recording-scoped subset from the already-downloaded official core dump, without importing the full MusicBrainz database.
+
+The extractor scans the compressed tar archive once, stages selected schema-31 TSV tables, then filters them by explicit recording MBIDs. Selected upstream rows are copied verbatim. The generated PostgreSQL schema uses upstream column names and order, represented as TEXT to avoid coercing or silently changing source values. This is a compact evidence extract, not a partial MusicBrainz mirror; upstream foreign keys are intentionally not installed.
+
+## Inputs
+
+- --archive-json src/data/archive.json reads recording MBIDs from the archive.
+- Repeat --mbid-list path.txt for newline-delimited MBIDs; blank lines and # comments are ignored.
+- --jazz-search-json-gz /path/to/jazz.json.gz reads recs[].i from the Jazz Search export.
+
+The current 23-recording archive is the first validation scope. Jazz Search's larger corpus can then be used for broader candidate extraction. Its complete flag refers to completion of its discovered artist list, not the universe of jazz recordings.
+
+## Extracted evidence
+
+The selected closure includes recording identity, title, disambiguation, duration, recording first-release-date candidate, ISRCs, artist credits and credited name components, artist life-date fields, recording-to-artist and recording-to-work links, work-to-artist links, relationship IDs and types, link dates and attributes, track → medium → release appearances, release issue dates, labels/catalogue numbers, direct recording URLs, and recording-to-place/event/area/instrument links when present. Original numeric IDs and MBIDs are retained.
+
+One-hop recording-to-recording relationships and related recording identity rows are retained as context, not merged identities. The extraction does not recursively expand that graph.
+
+## Evidence policy
+
+MusicBrainz artist credits are not assumed to be complete session personnel. Recording-to-artist relationships and instrument attributes remain source assertions/candidates. Recording first-release-date and release dates are release evidence candidates, not recording/session dates or proof of earliest historical issue. Place/event relationship dates are not automatically promoted to recording dates. No automatic write to src/data/archive.json is performed.
+
+## Output bundle
+
+- manifest.json: snapshot name, schema and replication sequence, requested/matched/missing MBID counts, table row counts and evidence policy.
+- requested_mbids.txt and missing_mbids.txt.
+- One TSV per selected upstream table, containing original source rows.
+- recording_scope.tsv: requested versus one-hop-related recording identity.
+- schema.sql, indexes.sql and load.sh: create and load a separate musicbrainz_extract PostgreSQL schema.
+
+The loader refuses to overwrite an existing musicbrainz_extract schema. It does not touch public or the website JSON. Inspect the manifest and missing-ID list before loading.
+
+## Run
+
+From the repository root in Ubuntu/WSL, run:
+
+    python3 scripts/extract_musicbrainz_subset.py --archive /mnt/e/MusicBrainzDumps/20261216-002810/mbdump.tar.bz2 --archive-json src/data/archive.json --output /mnt/e/MusicBrainzDumps/20261216-002810/archive-extract
+
+After the archive-only pilot has been reviewed, add the Jazz Search export:
+
+    python3 scripts/extract_musicbrainz_subset.py --archive /mnt/e/MusicBrainzDumps/20261216-002810/mbdump.tar.bz2 --archive-json src/data/archive.json --jazz-search-json-gz /path/to/jazz-search/data/jazz.json.gz --output /mnt/e/MusicBrainzDumps/20261216-002810/jazz-extract
+
+The output directory must be new or empty. The compressed dump is decompressed once per run; selected source tables are temporarily staged, then removed after a successful extraction. --keep-staging retains them for debugging. The output bundle remains available for inspection and later loading.
+
+To load the completed bundle, set MB_DATABASE_URL securely in the shell and run ./load.sh. Do not paste credentials into chat or commit them.
+
+## Validation boundary
+
+Automated tests use a synthetic schema-31 tar fixture. They check MBID selection, schema-sequence rejection, source row preservation, output schema/index generation, shell syntax and malformed-row handling. They do not claim to validate every row in the production dump. The first local run should use the 23-recording archive scope, and only after reviewing its manifest should we expand to Jazz Search's larger candidate set.
