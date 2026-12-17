@@ -93,3 +93,17 @@ To populate or refresh the website from an existing Actions artifact:
 3. Run the workflow. It downloads the most recent unexpired artifact with that name, converts it to the website schema, and commits `src/data/archive.json`. The Pages deployment then updates the site.
 
 Imported data is a working research sample, not a curated discography. Candidate personnel and composer/lyricist credits are labelled as unreviewed; recording dates and historically earliest releases remain unknown unless independently verified. Release-group first-release dates are shown only as source-reported candidates.
+
+## Bulk MusicBrainz evidence extraction
+
+The full MusicBrainz core database is the bulk source; recording-level exports are
+implemented in [docs/MUSICBRAINZ_EVIDENCE_EXPORTS.md](docs/MUSICBRAINZ_EVIDENCE_EXPORTS.md).
+The SQL exports cover recording identity, recording-to-artist relationships and typed
+attributes, direct instrument links, recording-to-work and work-author roles, release
+track appearances, event/place/area clues, and direct Spotify track URLs.
+
+The exports are seeded by recording MBID and preserve MusicBrainz relationship IDs,
+types, attributes and source URLs. They produce candidate source evidence only; they do
+not automatically establish complete personnel, recording dates or earliest historical
+release dates. The schema-31 sample-import workflow also exercises all export queries
+against the official sample database.
