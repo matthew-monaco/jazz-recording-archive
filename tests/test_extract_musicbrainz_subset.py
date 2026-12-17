@@ -10,17 +10,30 @@ def tsv_row(table, values):
     assert len(values) == len(extract.C[table])
     return ("\t".join("\\N" if v is None else str(v) for v in values) + "\n").encode()
 
-def archive_fixture(path, recording_rows):
+def archive_fixture(path, table_rows):
     with tarfile.open(path, "w:bz2") as tar:
         for name, text in (("SCHEMA_SEQUENCE", "31\n"), ("REPLICATION_SEQUENCE", "191282\n")):
             data = text.encode(); info = tarfile.TarInfo(name); info.size = len(data); tar.addfile(info, io.BytesIO(data))
-        for table in sorted(extract.REQUIRED):
-            data = b"".join(recording_rows) if table == "recording" else b""
+        for table in sorted(extract.C):
+            data = b"".join(table_rows.get(table, []))
             info = tarfile.TarInfo("mbdump/" + table); info.size = len(data); tar.addfile(info, io.BytesIO(data))
 
 def test_end_to_end_minimal_recording_extract(tmp_path, monkeypatch):
     archive = tmp_path / "mbdump.tar.bz2"
-    archive_fixture(archive, [tsv_row("recording", [42, TARGET, "Test recording", 9, 182000, "", 0, "2026-12-16 00:00:00+00", "false"])])
+    table_rows = {
+        "recording": [tsv_row("recording", [42, TARGET, "Test recording", 9, 182000, "", 0, "2026-12-16 00:00:00+00", "false"])],
+        "l_artist_recording": [tsv_row("l_artist_recording", [101, 500, 7, 42, 0, "2026-12-16 00:00:00+00", 0, "", ""])],
+        "artist": [tsv_row("artist", [7, "22222222-2222-4222-8222-222222222222", "Test Artist", "Test Artist", None, None, None, None, None, None, None, None, None, "", 0, "2026-12-16 00:00:00+00", "false", None, None])],
+        "link": [tsv_row("link", [500, 3, None, None, None, None, None, None, 1, "2026-12-16 00:00:00+00", "false"])],
+        "link_type": [tsv_row("link_type", [3, None, 0, "33333333-3333-4333-8333-333333333333", "artist", "recording", "instrument performance", None, "performed", "performed by", "instrument performance", "2026-12-16 00:00:00+00", "false", "false", 0, 0])],
+        "link_attribute": [tsv_row("link_attribute", [500, 4, "2026-12-16 00:00:00+00"])],
+        "link_attribute_type": [tsv_row("link_attribute_type", [4, None, 4, 0, "44444444-4444-4444-8444-444444444444", "instrument", None, "2026-12-16 00:00:00+00"])],
+        "link_attribute_credit": [tsv_row("link_attribute_credit", [500, 4, "Piano"])],
+        "link_attribute_text_value": [tsv_row("link_attribute_text_value", [500, 4, "text value"])],
+        "link_creditable_attribute_type": [tsv_row("link_creditable_attribute_type", [4])],
+        "link_text_attribute_type": [tsv_row("link_text_attribute_type", [4])],
+    }
+    archive_fixture(archive, table_rows)
     archive_json = tmp_path / "archive.json"
     archive_json.write_text(json.dumps({"recordings": [{"id": TARGET}]}), encoding="utf-8")
     output = tmp_path / "extract"
@@ -34,6 +47,13 @@ def test_end_to_end_minimal_recording_extract(tmp_path, monkeypatch):
     assert manifest["missing_requested_mbid_count"] == 0
     assert manifest["recording_count_in_extract"] == 1
     assert manifest["output_table_row_counts"]["recording"] == 1
+    assert manifest["output_table_row_counts"]["l_artist_recording"] == 1
+    assert manifest["output_table_row_counts"]["link_attribute_credit"] == 1
+    assert manifest["output_table_row_counts"]["link_attribute_text_value"] == 1
+    assert manifest["output_table_row_counts"]["link_creditable_attribute_type"] == 1
+    assert manifest["output_table_row_counts"]["link_text_attribute_type"] == 1
+    assert (output / "link_attribute_credit.tsv").read_text().strip() == "500\t4\tPiano"
+    assert (output / "link_attribute_text_value.tsv").read_text().strip() == "500\t4\ttext value"
     assert (output / "recording.tsv").read_bytes().endswith(b"\tfalse\n")
     assert 'CREATE TABLE musicbrainz_extract."recording"' in (output / "schema.sql").read_text()
     assert 'CREATE INDEX ON musicbrainz_extract."recording" ("gid")' in (output / "indexes.sql").read_text()
