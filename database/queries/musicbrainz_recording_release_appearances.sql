@@ -27,6 +27,7 @@ SELECT
     lab.name AS label_name,
     rl.catalog_number,
     ac.name AS release_artist_credit,
+    track_ac.name AS track_artist_credit,
     'https://musicbrainz.org/release/' || rel.gid::text AS musicbrainz_release_url,
     'https://musicbrainz.org/recording/' || r.gid::text AS musicbrainz_recording_url
 FROM archive_staging.recording_seed AS seed
@@ -42,6 +43,8 @@ JOIN musicbrainz.release_group AS rg
   ON rg.id = rel.release_group
 LEFT JOIN musicbrainz.artist_credit AS ac
   ON ac.id = rel.artist_credit
+LEFT JOIN musicbrainz.artist_credit AS track_ac
+  ON track_ac.id = t.artist_credit
 LEFT JOIN LATERAL (
     SELECT rc.date_year, rc.date_month, rc.date_day,
            'release_country'::text AS date_source_table, rc.country AS country_id
