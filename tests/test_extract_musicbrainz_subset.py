@@ -60,6 +60,9 @@ def test_target_mbids_are_validated(tmp_path):
     with pytest.raises(ValueError,match="Invalid MBID"): extract.targets_from(args)
 
 def test_source_column_map_matches_pinned_recording_layout():
-    assert len(extract.C) == 37
+    assert len(extract.C) == 50
     assert extract.C["recording"] == ["id","gid","name","artist_credit","length","comment","edits_pending","last_updated","video"]
     assert extract.C["l_recording_url"][1:4] == ["link","entity0","entity1"]
+    assert "artist_alias" in extract.C
+    assert "release_status" in extract.C
+    assert "medium_format" in extract.C

@@ -10,16 +10,25 @@ C = {
 "recording_first_release_date":["recording","year","month","day"],"isrc":["id","recording","isrc","edits_pending","created"],
 "artist":["id","gid","name","sort_name","begin_date_year","begin_date_month","begin_date_day","end_date_year","end_date_month","end_date_day","type","area","gender","comment","edits_pending","last_updated","ended","begin_area","end_area"],
 "artist_credit":["id","name","artist_count","ref_count","created","edits_pending","gid"],
+"artist_alias":["id","artist","name","locale","edits_pending","last_updated","type","sort_name","begin_date_year","begin_date_month","begin_date_day","end_date_year","end_date_month","end_date_day","primary_for_locale","ended"],
+"artist_alias_type":["id","name","parent","child_order","description","gid"],
+"artist_type":["id","name","parent","child_order","description","gid"],
+"work_type":["id","name","parent","child_order","description","gid"],
 "artist_credit_name":["artist_credit","position","artist","name","join_phrase"],
 "work":["id","gid","name","type","comment","edits_pending","last_updated"],
 "track":["id","gid","recording","medium","position","number","name","artist_credit","length","edits_pending","last_updated","is_data_track"],
 "medium":["id","release","position","format","name","edits_pending","last_updated","track_count","gid"],
 "release":["id","gid","name","artist_credit","release_group","status","packaging","language","script","barcode","comment","edits_pending","quality","last_updated"],
 "release_group":["id","gid","name","artist_credit","type","comment","edits_pending","last_updated"],
+"release_status":["id","name","parent","child_order","description","gid"],
+"release_packaging":["id","name","parent","child_order","description","gid"],
+"release_group_primary_type":["id","name","parent","child_order","description","gid"],
+"medium_format":["id","name","parent","child_order","year","has_discids","description","gid"],
 "release_country":["release","country","date_year","date_month","date_day"],
 "release_first_release_date":["release","year","month","day"],
 "release_label":["id","release","label","catalog_number","last_updated"],
 "label":["id","gid","name","begin_date_year","begin_date_month","begin_date_day","end_date_year","end_date_month","end_date_day","label_code","type","area","comment","edits_pending","last_updated","ended"],
+"label_type":["id","name","parent","child_order","description","gid"],
 "l_artist_recording":["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"],
 "l_artist_work":["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"],
 "l_recording_work":["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"],
@@ -37,9 +46,13 @@ C = {
 "link_attribute_type":["id","parent","root","child_order","gid","name","description","last_updated"],
 "url":["id","gid","url","edits_pending","last_updated"],
 "event":["id","gid","name","begin_date_year","begin_date_month","begin_date_day","end_date_year","end_date_month","end_date_day","time","type","cancelled","setlist","comment","edits_pending","last_updated","ended"],
+"event_type":["id","name","parent","child_order","description","gid"],
 "place":["id","gid","name","type","address","area","coordinates","comment","edits_pending","last_updated","begin_date_year","begin_date_month","begin_date_day","end_date_year","end_date_month","end_date_day","ended"],
+"place_type":["id","name","parent","child_order","description","gid"],
 "area":["id","gid","name","type","edits_pending","last_updated","begin_date_year","begin_date_month","begin_date_day","end_date_year","end_date_month","end_date_day","ended","comment"],
+"area_type":["id","name","parent","child_order","description","gid"],
 "instrument":["id","gid","name","type","edits_pending","last_updated","comment","description"],
+"instrument_type":["id","name","parent","child_order","description","gid"],
 "country_area":["area"],"iso_3166_1":["area","code"],
 }
 REQUIRED={"recording","artist","artist_credit","artist_credit_name","work","track","medium","release","l_artist_recording","l_artist_work","l_recording_work","link","link_type","link_attribute","link_attribute_type","isrc"}
@@ -139,7 +152,8 @@ def main():
         if not primary: raise ValueError("No requested MBIDs occur in this dump.")
         recids=set(primary); links=set(); works=set(); artists=set(); urls=set()
         events=set(); places=set(); areas=set(); instruments=set(); releases=set(); groups=set()
-        mediums=set(); labels=set(); linktypes=set(); attrs=set(); areas_from_country=set()
+        mediums=set(); labels=set(); linktypes=set(); attrs=set()
+        type_ids={k:set() for k in ("artist_type","artist_alias_type","work_type","release_status","release_packaging","release_group_primary_type","medium_format","label_type","event_type","place_type","area_type","instrument_type")}
 
         def rr(r):
             for c in ("entity0","entity1"):
@@ -179,25 +193,47 @@ def main():
             if x: mediums.add(x)
             if y: credits.add(y)
         select("track",tmp,out,lambda r: val(r,"track","recording") in recids,tr,counts)
-        select("medium",tmp,out,lambda r: val(r,"medium","id") in mediums,
-            lambda r: releases.add(val(r,"medium","release")) if val(r,"medium","release") else None,counts)
+        def medium_cb(r):
+            x=val(r,"medium","release"); y=val(r,"medium","format")
+            if x: releases.add(x)
+            if y: type_ids["medium_format"].add(y)
+        select("medium",tmp,out,lambda r: val(r,"medium","id") in mediums,medium_cb,counts)
         def rel(r):
             x=val(r,"release","release_group"); y=val(r,"release","artist_credit")
+            status=val(r,"release","status"); packaging=val(r,"release","packaging")
             if x: groups.add(x)
             if y: credits.add(y)
+            if status: type_ids["release_status"].add(status)
+            if packaging: type_ids["release_packaging"].add(packaging)
         select("release",tmp,out,lambda r: val(r,"release","id") in releases,rel,counts)
-        select("release_group",tmp,out,lambda r: val(r,"release_group","id") in groups,
-            lambda r: credits.add(val(r,"release_group","artist_credit")) if val(r,"release_group","artist_credit") else None,counts)
+        def group_cb(r):
+            x=val(r,"release_group","artist_credit"); y=val(r,"release_group","type")
+            if x: credits.add(x)
+            if y: type_ids["release_group_primary_type"].add(y)
+        select("release_group",tmp,out,lambda r: val(r,"release_group","id") in groups,group_cb,counts)
         select("release_label",tmp,out,lambda r: val(r,"release_label","release") in releases,
             lambda r: labels.add(val(r,"release_label","label")) if val(r,"release_label","label") else None,counts)
-        select("label",tmp,out,lambda r: val(r,"label","id") in labels,
-            lambda r: areas.add(val(r,"label","area")) if val(r,"label","area") else None,counts)
+        def label_cb(r):
+            x=val(r,"label","area"); y=val(r,"label","type")
+            if x: areas.add(x)
+            if y: type_ids["label_type"].add(y)
+        select("label",tmp,out,lambda r: val(r,"label","id") in labels,label_cb,counts)
         select("artist_credit_name",tmp,out,lambda r: val(r,"artist_credit_name","artist_credit") in credits,
             lambda r: artists.add(val(r,"artist_credit_name","artist")) if val(r,"artist_credit_name","artist") else None,counts)
         select("artist_credit",tmp,out,lambda r: val(r,"artist_credit","id") in credits,counts=counts)
-        select("artist",tmp,out,lambda r: val(r,"artist","id") in artists,
-            lambda r: areas.add(val(r,"artist","area")) if val(r,"artist","area") else None,counts)
-        select("work",tmp,out,lambda r: val(r,"work","id") in works,counts=counts)
+        def artist_cb(r):
+            for col in ("area","begin_area","end_area"):
+                x=val(r,"artist",col)
+                if x: areas.add(x)
+            x=val(r,"artist","type")
+            if x: type_ids["artist_type"].add(x)
+        select("artist",tmp,out,lambda r: val(r,"artist","id") in artists,artist_cb,counts)
+        def alias_cb(r):
+            x=val(r,"artist_alias","type")
+            if x: type_ids["artist_alias_type"].add(x)
+        select("artist_alias",tmp,out,lambda r: val(r,"artist_alias","artist") in artists,alias_cb,counts)
+        select("work",tmp,out,lambda r: val(r,"work","id") in works,
+            lambda r: type_ids["work_type"].add(val(r,"work","type")) if val(r,"work","type") else None,counts)
         select("isrc",tmp,out,lambda r: val(r,"isrc","recording") in recids,counts=counts)
         select("recording_first_release_date",tmp,out,lambda r: val(r,"recording_first_release_date","recording") in recids,counts=counts)
         def country(r):
@@ -212,7 +248,15 @@ def main():
             lambda r: attrs.add(val(r,"link_attribute","attribute_type")) if val(r,"link_attribute","attribute_type") else None,counts)
         select("link_type",tmp,out,lambda r: val(r,"link_type","id") in linktypes,counts=counts)
         select("link_attribute_type",tmp,out,lambda r: val(r,"link_attribute_type","id") in attrs,counts=counts)
-        for t,ids in (("event",events),("place",places),("area",areas),("instrument",instruments)):
+        for t,ids,type_table in (("event",events,"event_type"),("place",places,"place_type"),("area",areas,"area_type"),("instrument",instruments,"instrument_type")):
+            def entity_cb(r,t=t,type_table=type_table):
+                x=val(r,t,"type")
+                if x: type_ids[type_table].add(x)
+                if t=="place":
+                    x=val(r,"place","area")
+                    if x: areas.add(x)
+            select(t,tmp,out,lambda r,t=t,ids=ids: val(r,t,"id") in ids,entity_cb,counts)
+        for t,ids in type_ids.items():
             select(t,tmp,out,lambda r,t=t,ids=ids: val(r,t,"id") in ids,counts=counts)
         select("country_area",tmp,out,lambda r: val(r,"country_area","area") in areas,counts=counts)
         select("iso_3166_1",tmp,out,lambda r: val(r,"iso_3166_1","area") in areas,counts=counts)

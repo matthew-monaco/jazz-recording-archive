@@ -16,9 +16,18 @@ The current 23-recording archive is the first validation scope. Jazz Search's la
 
 ## Extracted evidence
 
-The selected closure includes recording identity, title, disambiguation, duration, recording first-release-date candidate, ISRCs, artist credits and credited name components, artist life-date fields, recording-to-artist and recording-to-work links, work-to-artist links, relationship IDs and types, link dates and attributes, track → medium → release appearances, release issue dates, labels/catalogue numbers, direct recording URLs, and recording-to-place/event/area/instrument links when present. Original numeric IDs and MBIDs are retained.
+The selected closure includes:
 
-One-hop recording-to-recording relationships and related recording identity rows are retained as context, not merged identities. The extraction does not recursively expand that graph.
+- recording identity, title, disambiguation, duration, recording first-release-date candidate and ISRCs;
+- artist credits, credited name components, artist identity, aliases, and life-date fields;
+- recording-to-artist, recording-to-work, and work-to-artist relationships;
+- relationship row IDs, link IDs, link-type MBIDs, relationship dates, attributes and attribute-type definitions;
+- track → medium → release appearances, release issue dates, labels and catalogue numbers;
+- release status/packaging, release-group primary type, medium format, and artist/work/event/place/area/instrument/label type vocabularies;
+- direct recording URLs, including any MusicBrainz-linked Spotify track URLs;
+- recording-to-place/event/area/instrument relationships when present.
+
+Original numeric IDs and MBIDs are retained. One-hop recording-to-recording relationships and related recording identity rows are retained as context, not merged identities. The extraction does not recursively expand that graph.
 
 ## Evidence policy
 
@@ -50,4 +59,4 @@ To load the completed bundle, set MB_DATABASE_URL securely in the shell and run 
 
 ## Validation boundary
 
-Automated tests use a synthetic schema-31 tar fixture. They check MBID selection, schema-sequence rejection, source row preservation, output schema/index generation, shell syntax and malformed-row handling. They do not claim to validate every row in the production dump. The first local run should use the 23-recording archive scope, and only after reviewing its manifest should we expand to Jazz Search's larger candidate set.
+Automated tests use a synthetic schema-31 tar fixture. They check MBID selection, schema-sequence rejection, source row preservation, output schema/index generation, shell syntax and malformed-row handling. The column maps for all 50 selected source tables were compared directly with the pinned upstream schema-31 DDL. Tests do not claim to validate every row in the production dump. The first local run should use the 23-recording archive scope, and only after reviewing its manifest should we expand to Jazz Search's larger candidate set.
