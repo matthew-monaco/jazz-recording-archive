@@ -60,7 +60,7 @@ C = {
 "instrument_type":["id","name","parent","child_order","description","gid"],
 "country_area":["area"],"iso_3166_1":["area","code"],
 }
-REQUIRED={"recording","artist","artist_credit","artist_credit_name","work","track","medium","release","l_artist_recording","l_artist_work","l_recording_work","link","link_type","link_attribute","link_attribute_type","isrc"}
+REQUIRED=set(C)
 REL={
 "l_artist_recording":("entity1","entity0","artist"),"l_recording_work":("entity0","entity1","work"),
 "l_recording_url":("entity0","entity1","url"),"l_event_recording":("entity1","entity0","event"),
