@@ -34,7 +34,7 @@ The runner writes:
 | musicbrainz_recording_performers.csv | Recording-to-artist relationship assertions, relationship type, dates and typed attributes |
 | musicbrainz_recording_instruments.csv | Direct instrument-to-recording relationships |
 | musicbrainz_recording_work_credits.csv | Recording-to-work links and work-to-artist role relationships |
-| musicbrainz_recording_release_appearances.csv | Release track appearances, release/date/country/label/catalogue evidence |
+| musicbrainz_recording_release_appearances.csv | Release track appearances with track and release artist credits, date/country/label/catalogue evidence |
 | musicbrainz_recording_session_context.csv | Event, place and area relationship clues |
 | musicbrainz_spotify_recording_links.csv | Direct Spotify track URLs recorded in MusicBrainz |
 
