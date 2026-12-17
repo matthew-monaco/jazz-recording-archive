@@ -106,3 +106,13 @@ def test_source_column_map_matches_pinned_recording_layout():
     assert extract.C["link_attribute_text_value"] == ["link","attribute_type","text_value"]
     assert extract.C["link_creditable_attribute_type"] == ["attribute_type"]
     assert extract.C["link_text_attribute_type"] == ["attribute_type"]
+
+def test_rejects_incomplete_selected_table_set(tmp_path):
+    import pytest
+    archive = tmp_path / "incomplete.tar.bz2"
+    with tarfile.open(archive, "w:bz2") as tar:
+        for name, value in (("SCHEMA_SEQUENCE", b"31\n"), ("REPLICATION_SEQUENCE", b"191282\n")):
+            info = tarfile.TarInfo(name); info.size = len(value); tar.addfile(info, io.BytesIO(value))
+    stage = tmp_path / "stage"; stage.mkdir()
+    with pytest.raises(ValueError, match="Missing required dump tables"):
+        extract.stage(archive, stage, 31)
