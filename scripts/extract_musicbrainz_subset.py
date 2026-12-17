@@ -36,12 +36,10 @@ C = {
 "l_recording_url":["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"],
 "l_recording_recording":["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"],
 "l_recording_release":["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"],
-"l_recording_release_group":["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"],
 "l_event_recording":["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"],
 "l_event_place":["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"],
 "l_place_recording":["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"],
 "l_area_recording":["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"],
-"l_instrument_recording":["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"],
 "link":["id","link_type","begin_date_year","begin_date_month","begin_date_day","end_date_year","end_date_month","end_date_day","attribute_count","created","ended"],
 "link_type":["id","parent","child_order","gid","entity_type0","entity_type1","name","description","link_phrase","reverse_link_phrase","long_link_phrase","last_updated","is_deprecated","has_dates","entity0_cardinality","entity1_cardinality"],
 "link_attribute":["link","attribute_type","created"],
@@ -66,8 +64,8 @@ REL={
 "l_artist_recording":("entity1","entity0","artist"),"l_recording_work":("entity0","entity1","work"),
 "l_recording_url":("entity0","entity1","url"),"l_event_recording":("entity1","entity0","event"),
 "l_place_recording":("entity1","entity0","place"),"l_area_recording":("entity1","entity0","area"),
-"l_instrument_recording":("entity1","entity0","instrument"),"l_recording_release":("entity0","entity1","release"),
-"l_recording_release_group":("entity0","entity1","release_group")}
+"l_recording_release":("entity0","entity1","release"),
+}
 
 def val(row,table,col):
     b=row[C[table].index(col)]
@@ -272,7 +270,7 @@ def main():
         select("link_attribute_text_value",tmp,out,lambda r: val(r,"link_attribute_text_value","link") in links and val(r,"link_attribute_text_value","attribute_type") in attrs,counts=counts)
         select("link_creditable_attribute_type",tmp,out,lambda r: val(r,"link_creditable_attribute_type","attribute_type") in attrs,counts=counts)
         select("link_text_attribute_type",tmp,out,lambda r: val(r,"link_text_attribute_type","attribute_type") in attrs,counts=counts)
-        for t,ids,type_table in (("event",events,"event_type"),("place",places,"place_type"),("area",areas,"area_type"),("instrument",instruments,"instrument_type")):
+        for t,ids,type_table in (("event",events,"event_type"),("place",places,"place_type"),("area",areas,"area_type")):
             def entity_cb(r,t=t,type_table=type_table):
                 x=val(r,t,"type")
                 if x: type_ids[type_table].add(x)
