@@ -38,6 +38,7 @@ C = {
 "l_recording_release":["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"],
 "l_recording_release_group":["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"],
 "l_event_recording":["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"],
+"l_event_place":["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"],
 "l_place_recording":["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"],
 "l_area_recording":["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"],
 "l_instrument_recording":["id","link","entity0","entity1","edits_pending","last_updated","link_order","entity0_credit","entity1_credit"],
@@ -192,6 +193,13 @@ def main():
         for t,(rec_col,other_col,kind) in REL.items():
             dest={"artist":artists,"work":works,"url":urls,"event":events,"place":places,"area":areas,"instrument":instruments,"release":releases,"release_group":groups}[kind]
             select(t,tmp,out,lambda r,t=t,rec_col=rec_col: val(r,t,rec_col) in recids,rel_cb(t,dest,other_col),counts)
+
+        def event_place_cb(r):
+            x=val(r,"l_event_place","entity1")
+            if x: places.add(x)
+            x=val(r,"l_event_place","link")
+            if x: links.add(x)
+        select("l_event_place",tmp,out,lambda r: val(r,"l_event_place","entity0") in events,event_place_cb,counts)
 
         def aw(r):
             x=val(r,"l_artist_work","entity0"); y=val(r,"l_artist_work","link")
