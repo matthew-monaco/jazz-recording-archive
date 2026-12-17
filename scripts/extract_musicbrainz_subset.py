@@ -61,7 +61,7 @@ C = {
 "instrument_type":["id","name","parent","child_order","description","gid"],
 "country_area":["area"],"iso_3166_1":["area","code"],
 }
-REQUIRED={"recording"}  # Other core tables may be absent when they contain no rows; derived tables are not in mbdump.tar.bz2.
+REQUIRED={"recording"}  # Optional source tables are reported in the manifest; derived tables are not in mbdump.tar.bz2.
 REL={
 "l_artist_recording":("entity1","entity0","artist"),"l_recording_work":("entity0","entity1","work"),
 "l_recording_url":("entity0","entity1","url"),"l_event_recording":("entity1","entity0","event"),
@@ -154,6 +154,8 @@ def main():
     try:
         print(f"Requested MBIDs: {len(wanted):,}",flush=True)
         schema,replication,staged=stage(archive,tmp,a.expected_schema)
+        missing_source_tables=sorted(set(C)-staged)
+        if missing_source_tables: print("WARNING: source tables absent from dump: "+", ".join(missing_source_tables),flush=True)
         counts={}; primary=set(); credits=set()
         for r,_ in rows(tmp/"recording.tsv","recording"):
             gid=val(r,"recording","gid")
@@ -303,7 +305,7 @@ def main():
         found=set(mbid_by_id.values()) & wanted; missing=sorted(wanted-found)
         (out/"requested_mbids.txt").write_text("\n".join(sorted(wanted))+"\n",encoding="utf-8")
         (out/"missing_mbids.txt").write_text("\n".join(missing)+("\n" if missing else ""),encoding="utf-8")
-        manifest={"source":"MusicBrainz official core dump","archive":archive.name,"snapshot_id":archive.parent.name if re.fullmatch(r"\d{8}-\d{6}",archive.parent.name) else None,"archive_size_bytes":archive.stat().st_size,"schema_sequence":schema,"replication_sequence":replication,"generated_at_utc":datetime.now(timezone.utc).isoformat(),"requested_mbid_count":len(wanted),"matched_requested_mbid_count":len(found),"missing_requested_mbid_count":len(missing),"related_one_hop_recording_count":len(recids-primary),"recording_count_in_extract":len(mbid_by_id),"staged_tables":sorted(staged),"output_table_row_counts":counts,"date_policy":"MusicBrainz first-release and release dates are release evidence candidates, not session dates or proof of earliest historical issue.","identity_policy":"One-hop recording links are retained as related candidates, never auto-merged.","storage_policy":"Selected source rows are copied verbatim; no source values are promoted or normalized."}
+        manifest={"source":"MusicBrainz official core dump","archive":archive.name,"snapshot_id":archive.parent.name if re.fullmatch(r"\d{8}-\d{6}",archive.parent.name) else None,"archive_size_bytes":archive.stat().st_size,"schema_sequence":schema,"replication_sequence":replication,"generated_at_utc":datetime.now(timezone.utc).isoformat(),"requested_mbid_count":len(wanted),"matched_requested_mbid_count":len(found),"missing_requested_mbid_count":len(missing),"related_one_hop_recording_count":len(recids-primary),"recording_count_in_extract":len(mbid_by_id),"staged_tables":sorted(staged),"missing_source_tables":missing_source_tables,"extraction_status":"partial" if missing_source_tables else "complete","output_table_row_counts":counts,"date_policy":"MusicBrainz first-release and release dates are release evidence candidates, not session dates or proof of earliest historical issue.","identity_policy":"One-hop recording links are retained as related candidates, never auto-merged.","storage_policy":"Selected source rows are copied verbatim; no source values are promoted or normalized."}
         (out/"manifest.json").write_text(json.dumps(manifest,indent=2)+"\n",encoding="utf-8")
         print(json.dumps({"requested":len(wanted),"matched":len(found),"missing":len(missing),"related":len(recids-primary),"tables":len(written),"rows":sum(counts.values()),"bundle":str(out)},indent=2),flush=True)
         ok=True
