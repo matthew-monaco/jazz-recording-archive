@@ -150,9 +150,6 @@ jobs:
                 WHERE gid = '7e41ef12-a124-4324-afdb-fdbae687a89c'::uuid)
                 AS free_streaming_relationship_type;
           "
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
-            -f database/queries/musicbrainz_spotify_recording_links.sql \
-            -o "$RUNNER_TEMP/spotify-links.tsv"
           echo "Sample dump date: $SAMPLE_DATE"
           df -h "$RUNNER_TEMP"
       - name: Exercise all recording evidence exports against the official sample database
