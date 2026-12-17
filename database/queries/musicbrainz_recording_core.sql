@@ -6,6 +6,9 @@ SELECT
     r.name AS recording_title,
     r.comment AS recording_disambiguation,
     r.length AS recording_length_ms,
+    rfr.year AS musicbrainz_calculated_first_release_year,
+    rfr.month AS musicbrainz_calculated_first_release_month,
+    rfr.day AS musicbrainz_calculated_first_release_day,
     ac.gid AS artist_credit_mbid,
     ac.name AS artist_credit_name,
     COALESCE((
@@ -38,4 +41,6 @@ JOIN archive_staging.recording_seed AS seed
   ON seed.recording_mbid = r.gid
 JOIN musicbrainz.artist_credit AS ac
   ON ac.id = r.artist_credit
+LEFT JOIN musicbrainz.recording_first_release_date AS rfr
+  ON rfr.recording = r.id
 ORDER BY r.gid
