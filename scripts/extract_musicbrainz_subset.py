@@ -25,6 +25,7 @@ C = {
 "release_group_primary_type":["id","name","parent","child_order","description","gid"],
 "medium_format":["id","name","parent","child_order","year","has_discids","description","gid"],
 "release_country":["release","country","date_year","date_month","date_day"],
+"release_unknown_country":["release","date_year","date_month","date_day"],
 "release_first_release_date":["release","year","month","day"],
 "release_label":["id","release","label","catalog_number","last_updated"],
 "label":["id","gid","name","begin_date_year","begin_date_month","begin_date_day","end_date_year","end_date_month","end_date_day","label_code","type","area","comment","edits_pending","last_updated","ended"],
@@ -250,6 +251,7 @@ def main():
             x=val(r,"release_country","country")
             if x: areas.add(x)
         select("release_country",tmp,out,lambda r: val(r,"release_country","release") in releases,country,counts)
+        select("release_unknown_country",tmp,out,lambda r: val(r,"release_unknown_country","release") in releases,counts=counts)
         select("release_first_release_date",tmp,out,lambda r: val(r,"release_first_release_date","release") in releases,counts=counts)
         select("url",tmp,out,lambda r: val(r,"url","id") in urls,counts=counts)
         select("link",tmp,out,lambda r: val(r,"link","id") in links,
