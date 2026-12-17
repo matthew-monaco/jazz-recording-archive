@@ -29,9 +29,11 @@ SELECT
     l.end_date_day,
     'MusicBrainz recording-URL free-streaming relationship'::text AS evidence_type,
     'https://musicbrainz.org/recording/' || r.gid::text AS musicbrainz_source_url
-FROM musicbrainz.l_recording_url AS recording_url
+FROM archive_staging.recording_seed AS seed
 JOIN musicbrainz.recording AS r
-  ON r.id = recording_url.entity0
+  ON r.gid = seed.recording_mbid
+JOIN musicbrainz.l_recording_url AS recording_url
+  ON recording_url.entity0 = r.id
 JOIN musicbrainz.url AS u
   ON u.id = recording_url.entity1
 JOIN musicbrainz.link AS l
