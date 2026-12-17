@@ -40,8 +40,9 @@ CREATE SCHEMA IF NOT EXISTS archive_staging;
 CREATE TABLE IF NOT EXISTS archive_staging.recording_seed (recording_mbid uuid PRIMARY KEY);
 TRUNCATE TABLE archive_staging.recording_seed;
 SQL
-psql "$MB_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
-  -c "\\copy archive_staging.recording_seed(recording_mbid) FROM '$NORMALIZED_SEEDS' WITH (FORMAT text)"
+psql "$MB_DATABASE_URL" -X -v ON_ERROR_STOP=1 <<SQL
+\\copy archive_staging.recording_seed(recording_mbid) FROM '$NORMALIZED_SEEDS' WITH (FORMAT text)
+SQL
 queries=(
   musicbrainz_recording_core
   musicbrainz_recording_performers
