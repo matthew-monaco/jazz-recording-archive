@@ -194,3 +194,13 @@ def test_reuses_legacy_retained_staging_with_explicit_replication_sequence(tmp_p
     assert manifest["replication_sequence"] == "191282"
     assert manifest["matched_requested_mbid_count"] == 1
     assert not stage.exists()
+
+def test_rejects_dump_without_required_recording_table(tmp_path):
+    import pytest
+    archive = tmp_path / "no-recordings.tar.bz2"
+    with tarfile.open(archive, "w:bz2") as tar:
+        for name, value in (("SCHEMA_SEQUENCE", b"31\\n"), ("REPLICATION_SEQUENCE", b"191282\\n")):
+            info = tarfile.TarInfo(name); info.size = len(value); tar.addfile(info, io.BytesIO(value))
+    stage = tmp_path / "stage"; stage.mkdir()
+    with pytest.raises(ValueError, match="Missing required core dump tables: recording"):
+        extract.stage(archive, stage, 31)
