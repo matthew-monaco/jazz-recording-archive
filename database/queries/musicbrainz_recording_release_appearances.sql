@@ -17,6 +17,10 @@ SELECT
     rel.barcode AS release_barcode,
     rg.gid AS release_group_mbid,
     rg.name AS release_group_title,
+    rgpt.name AS release_group_primary_type,
+    rfd.year AS musicbrainz_release_first_release_year,
+    rfd.month AS musicbrainz_release_first_release_month,
+    rfd.day AS musicbrainz_release_first_release_day,
     date_assertion.date_year AS release_date_year,
     date_assertion.date_month AS release_date_month,
     date_assertion.date_day AS release_date_day,
@@ -41,6 +45,10 @@ JOIN musicbrainz.release AS rel
   ON rel.id = m.release
 JOIN musicbrainz.release_group AS rg
   ON rg.id = rel.release_group
+LEFT JOIN musicbrainz.release_group_primary_type AS rgpt
+  ON rgpt.id = rg.type
+LEFT JOIN musicbrainz.release_first_release_date AS rfd
+  ON rfd.release = rel.id
 LEFT JOIN musicbrainz.artist_credit AS ac
   ON ac.id = rel.artist_credit
 LEFT JOIN musicbrainz.artist_credit AS track_ac
