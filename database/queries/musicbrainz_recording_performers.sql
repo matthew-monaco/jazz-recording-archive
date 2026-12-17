@@ -29,7 +29,13 @@ SELECT
             jsonb_build_object(
                 'attribute_type_mbid', lat.gid,
                 'attribute_name', lat.name,
-                'credited_as', lac.credited_as
+                'credited_as', lac.credited_as,
+                'text_value', (
+                    SELECT lav.text_value
+                    FROM musicbrainz.link_attribute_text_value AS lav
+                    WHERE lav.link = la.link
+                      AND lav.attribute_type = la.attribute_type
+                )
             ) ORDER BY lat.name
         ) FILTER (WHERE lat.id IS NOT NULL),
         '[]'::jsonb
