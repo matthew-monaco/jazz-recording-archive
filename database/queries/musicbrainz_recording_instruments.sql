@@ -1,6 +1,10 @@
 -- Direct instrument-to-recording relationships.
 -- These are distinct from instrument attributes attached to artist-recording
 -- relationships; export both sources and retain their separate provenance.
+-- IMPORTANT: l_instrument_recording is not included in the official core dump.
+-- A core-only import therefore leaves this schema table empty. An empty export
+-- is missing source coverage, not evidence that the recording has no instruments.
+-- Instrument attributes on l_artist_recording remain available in the core dump.
 SELECT
     r.gid AS recording_mbid,
     r.name AS recording_title,
