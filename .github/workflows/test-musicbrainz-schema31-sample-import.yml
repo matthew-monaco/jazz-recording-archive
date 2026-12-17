@@ -142,5 +142,39 @@ jobs:
             -o "$RUNNER_TEMP/spotify-links.tsv"
           echo "Sample dump date: $SAMPLE_DATE"
           df -h "$RUNNER_TEMP"
+      - name: Exercise all recording evidence exports against the official sample database
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -X -A -t -c \
+            "SELECT gid FROM musicbrainz.recording ORDER BY id LIMIT 25" \
+            > "$RUNNER_TEMP/recording-mbids.txt"
+          MB_DATABASE_URL="$DATABASE_URL" \
+            bash scripts/export_musicbrainz_evidence.sh \
+              "$RUNNER_TEMP/recording-mbids.txt" \
+              "$RUNNER_TEMP/musicbrainz-evidence"
+          python - "$RUNNER_TEMP/musicbrainz-evidence" <<'PY'
+          import csv, sys
+          from pathlib import Path
+          root = Path(sys.argv[1])
+          expected = {
+              "musicbrainz_recording_core.csv",
+              "musicbrainz_recording_performers.csv",
+              "musicbrainz_recording_instruments.csv",
+              "musicbrainz_recording_work_credits.csv",
+              "musicbrainz_recording_release_appearances.csv",
+              "musicbrainz_recording_session_context.csv",
+              "musicbrainz_spotify_recording_links.csv",
+          }
+          actual = {p.name for p in root.glob("*.csv")}
+          if actual != expected:
+              raise SystemExit(f"Export set mismatch: expected {expected}, got {actual}")
+          for name in sorted(expected):
+              with (root / name).open(encoding="utf-8", newline="") as f:
+                  rows = list(csv.reader(f))
+              if not rows or not rows[0]:
+                  raise SystemExit(f"Missing CSV header: {name}")
+              print(f"{name}: {max(0, len(rows)-1)} rows; {len(rows[0])} columns")
+          PY
       - name: Confirm production archive is untouched
         run: git diff --exit-code origin/main -- src/data/archive.json src/App.tsx
