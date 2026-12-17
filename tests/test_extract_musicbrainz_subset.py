@@ -137,7 +137,7 @@ def test_accepts_sparse_dump_with_required_recording_table(tmp_path):
         for name, value in (("SCHEMA_SEQUENCE", b"31\n"), ("REPLICATION_SEQUENCE", b"191282\n")):
             info = tarfile.TarInfo(name); info.size = len(value); tar.addfile(info, io.BytesIO(value))
     stage = tmp_path / "stage"; stage.mkdir()
-    data = b"42\\t11111111-1111-4111-8111-111111111111\\tTest\\t\\N\\t1000\\t\\t0\\t2026-12-16 00:00:00+00\\tfalse\\n"
+    data = tsv_row("recording", [42, TARGET, "Test", None, 1000, "", 0, "2026-12-16 00:00:00+00", "false"])
     info = tarfile.TarInfo("mbdump/recording"); info.size = len(data); tar.addfile(info, io.BytesIO(data))
     schema, replication, staged = extract.stage(archive, stage, 31)
     assert schema == 31 and replication == "191282"
