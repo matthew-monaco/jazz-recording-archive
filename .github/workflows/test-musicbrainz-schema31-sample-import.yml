@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - bulk-musicbrainz-source-pipeline
+      - bulk-musicbrainz-evidence-exports
     paths:
       - 'scripts/**'
       - 'database/queries/**'
