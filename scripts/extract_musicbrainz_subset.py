@@ -156,7 +156,7 @@ def main():
     existing=list(out.iterdir())
     if a.reuse_staging:
         stages=[p for p in existing if p.is_dir() and p.name.startswith(".mb-stage-")]
-        extras=[p for p in existing if p not in stages and p.name not in GENERATED_OUTPUTS]
+        extras=[p for p in existing if p not in stages and (p.name not in GENERATED_OUTPUTS or not p.is_file())]
         if len(stages)!=1 or extras:
             ap.error(f"--reuse-staging requires exactly one .mb-stage-* directory and no unrecognized output entries; found {len(stages)} staging directories and {len(extras)} unrecognized entries.")
         tmp=stages[0]
