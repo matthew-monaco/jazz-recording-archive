@@ -30,6 +30,7 @@ The runner writes:
 
 | CSV | Contents |
 |---|---|
+| musicbrainz_recording_seed_coverage.csv | Every requested MBID, including explicit not-found-in-snapshot results |
 | musicbrainz_recording_core.csv | Recording identity, duration, artist credit, artist life-date candidates, ISRCs |
 | musicbrainz_recording_performers.csv | Recording-to-artist relationship assertions, relationship type, dates and typed attributes |
 | musicbrainz_recording_instruments.csv | Direct instrument-to-recording relationships |
