@@ -200,6 +200,8 @@ jobs:
               unexpected = sorted({row[id_column] for row in data_rows if row[id_column] not in seed_ids})
               if unexpected:
                   raise SystemExit(f"Export {name} contains recordings outside the seed list: {unexpected[:5]}")
+              if name == "musicbrainz_recording_core.csv" and len(data_rows) != 25:
+                  raise SystemExit(f"Expected 25 core recording rows, got {len(data_rows)}")
               if name == "musicbrainz_recording_seed_coverage.csv":
                   if len(data_rows) != 25 or any(r["lookup_status"] != "found" for r in data_rows):
                       raise SystemExit(f"Unexpected seed coverage result: {data_rows}")
