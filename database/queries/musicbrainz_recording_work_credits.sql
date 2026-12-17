@@ -25,6 +25,42 @@ SELECT
     a.end_date_month AS death_month,
     a.end_date_day AS death_day,
     NULLIF(aw.entity0_credit, '') AS credited_as,
+    COALESCE((
+        SELECT jsonb_agg(
+            jsonb_build_object(
+                'attribute_type_mbid', lat.gid,
+                'attribute_name', lat.name,
+                'credited_as', lac.credited_as,
+                'text_value', lav.text_value
+            ) ORDER BY lat.name
+        )
+        FROM musicbrainz.link_attribute AS la
+        JOIN musicbrainz.link_attribute_type AS lat
+          ON lat.id = la.attribute_type
+        LEFT JOIN musicbrainz.link_attribute_credit AS lac
+          ON lac.link = la.link AND lac.attribute_type = la.attribute_type
+        LEFT JOIN musicbrainz.link_attribute_text_value AS lav
+          ON lav.link = la.link AND lav.attribute_type = la.attribute_type
+        WHERE la.link = lrw.link
+    ), '[]'::jsonb) AS recording_work_attributes,
+    COALESCE((
+        SELECT jsonb_agg(
+            jsonb_build_object(
+                'attribute_type_mbid', lat.gid,
+                'attribute_name', lat.name,
+                'credited_as', lac.credited_as,
+                'text_value', lav.text_value
+            ) ORDER BY lat.name
+        )
+        FROM musicbrainz.link_attribute AS la
+        JOIN musicbrainz.link_attribute_type AS lat
+          ON lat.id = la.attribute_type
+        LEFT JOIN musicbrainz.link_attribute_credit AS lac
+          ON lac.link = la.link AND lac.attribute_type = la.attribute_type
+        LEFT JOIN musicbrainz.link_attribute_text_value AS lav
+          ON lav.link = la.link AND lav.attribute_type = la.attribute_type
+        WHERE la.link = aw.link
+    ), '[]'::jsonb) AS work_artist_attributes,
     'https://musicbrainz.org/recording/' || r.gid::text AS musicbrainz_source_url,
     'https://musicbrainz.org/work/' || w.gid::text AS work_source_url
 FROM archive_staging.recording_seed AS seed
