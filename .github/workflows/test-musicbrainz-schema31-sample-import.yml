@@ -9,7 +9,19 @@ on:
       - 'database/queries/**'
       - 'tests/**'
       - '.github/workflows/test-musicbrainz-schema31-sample-import.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'scripts/**'
+      - 'database/queries/**'
+      - 'tests/**'
+      - '.github/workflows/test-musicbrainz-schema31-sample-import.yml'
   workflow_dispatch:
+
+concurrency:
+  group: musicbrainz-schema31-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -78,6 +90,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          echo "Testing repository commit: $(git rev-parse HEAD)"
           psql "$DATABASE_URL" -X -A -t -c \
             "SELECT tablename FROM pg_tables WHERE schemaname = 'musicbrainz'" \
             > "$RUNNER_TEMP/core-tables.txt"
@@ -137,10 +150,62 @@ jobs:
                 WHERE gid = '7e41ef12-a124-4324-afdb-fdbae687a89c'::uuid)
                 AS free_streaming_relationship_type;
           "
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
-            -f database/queries/musicbrainz_spotify_recording_links.sql \
-            -o "$RUNNER_TEMP/spotify-links.tsv"
           echo "Sample dump date: $SAMPLE_DATE"
           df -h "$RUNNER_TEMP"
+      - name: Exercise all recording evidence exports against the official sample database
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -X -A -t -c \
+            "SELECT gid FROM musicbrainz.recording ORDER BY id LIMIT 25" \
+            > "$RUNNER_TEMP/recording-mbids.txt"
+          MB_DATABASE_URL="$DATABASE_URL" \
+            bash scripts/export_musicbrainz_evidence.sh \
+              "$RUNNER_TEMP/recording-mbids.txt" \
+              "$RUNNER_TEMP/musicbrainz-evidence"
+          python - "$RUNNER_TEMP/musicbrainz-evidence" <<'PY'
+          import csv, sys
+          from pathlib import Path
+          root = Path(sys.argv[1])
+          seed_ids = {line.strip() for line in (root.parent / "recording-mbids.txt").read_text().splitlines() if line.strip()}
+          expected = {
+              "musicbrainz_recording_seed_coverage.csv",
+              "musicbrainz_recording_core.csv",
+              "musicbrainz_recording_performers.csv",
+              "musicbrainz_recording_instruments.csv",
+              "musicbrainz_recording_work_credits.csv",
+              "musicbrainz_recording_release_appearances.csv",
+              "musicbrainz_recording_session_context.csv",
+              "musicbrainz_spotify_recording_links.csv",
+          }
+          actual = {p.name for p in root.glob("*.csv")}
+          if actual != expected:
+              raise SystemExit(f"Export set mismatch: expected {expected}, got {actual}")
+          for name in sorted(expected):
+              with (root / name).open(encoding="utf-8", newline="") as f:
+                  rows = list(csv.reader(f))
+              if not rows or not rows[0]:
+                  raise SystemExit(f"Missing CSV header: {name}")
+              width = len(rows[0])
+              malformed = [i + 1 for i, row in enumerate(rows[1:], start=1) if len(row) != width]
+              if malformed:
+                  raise SystemExit(f"Malformed CSV rows in {name}: {malformed[:5]}")
+              if name == "musicbrainz_recording_core.csv" and len(rows) < 2:
+                  raise SystemExit("Core export returned no seeded recording rows.")
+              with (root / name).open(encoding="utf-8", newline="") as f:
+                  data_rows = list(csv.DictReader(f))
+              id_column = "requested_recording_mbid" if name == "musicbrainz_recording_seed_coverage.csv" else (
+                  "musicbrainz_recording_mbid" if name == "musicbrainz_spotify_recording_links.csv" else "recording_mbid"
+              )
+              unexpected = sorted({row[id_column] for row in data_rows if row[id_column] not in seed_ids})
+              if unexpected:
+                  raise SystemExit(f"Export {name} contains recordings outside the seed list: {unexpected[:5]}")
+              if name == "musicbrainz_recording_core.csv" and len(data_rows) != 25:
+                  raise SystemExit(f"Expected 25 core recording rows, got {len(data_rows)}")
+              if name == "musicbrainz_recording_seed_coverage.csv":
+                  if len(data_rows) != 25 or any(r["lookup_status"] != "found" for r in data_rows):
+                      raise SystemExit(f"Unexpected seed coverage result: {data_rows}")
+              print(f"{name}: {len(rows)-1} rows; {width} columns")
+          PY
       - name: Confirm production archive is untouched
         run: git diff --exit-code origin/main -- src/data/archive.json src/App.tsx
