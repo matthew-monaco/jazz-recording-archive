@@ -162,3 +162,10 @@ def test_reuses_retained_staging_without_rescanning_archive(tmp_path, monkeypatc
     assert manifest["output_table_row_counts"]["recording"] == 1
     assert manifest["extraction_status"] == "partial"
     assert not stage.exists()
+
+def test_all_selected_column_maps_match_pinned_schema31_ddl():
+    fixture_path = Path(__file__).parent / "fixtures" / "musicbrainz_schema31_selected_columns.json"
+    fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
+    assert fixture["schema_sequence"] == 31
+    assert fixture["upstream_tag"] == "v-2026-09-21.0"
+    assert extract.C == fixture["tables"]
