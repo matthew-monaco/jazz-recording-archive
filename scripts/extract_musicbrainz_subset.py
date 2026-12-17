@@ -65,7 +65,7 @@ REL={
 
 def val(row,table,col):
     b=row[C[table].index(col)]
-    return None if b==b"\\N" else b.decode("ascii")
+    return None if b==b"\\N" else b.decode("utf-8")
 
 def rows(path,table):
     n=len(C[table])
