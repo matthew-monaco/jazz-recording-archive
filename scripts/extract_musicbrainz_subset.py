@@ -120,7 +120,7 @@ def stage(archive,tmp,expected):
     if not schema or not schema.isdigit() or int(schema)!=expected: raise ValueError(f"Expected schema {expected}, found {schema!r}")
     metadata={"schema_sequence":int(schema),"replication_sequence":replication,"staged_tables":sorted(found),
               "archive_name":archive.name,"archive_size_bytes":archive.stat().st_size}
-    (tmp/"stage_metadata.json").write_text(json.dumps(metadata,indent=2)+"\\n",encoding="utf-8")
+    (tmp/"stage_metadata.json").write_text(json.dumps(metadata,indent=2)+"\n",encoding="utf-8")
     missing=REQUIRED-found
     if missing: raise ValueError("Missing required core dump tables: "+", ".join(sorted(missing)))
     return int(schema),replication,found
