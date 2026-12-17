@@ -61,7 +61,7 @@ C = {
 "instrument_type":["id","name","parent","child_order","description","gid"],
 "country_area":["area"],"iso_3166_1":["area","code"],
 }
-REQUIRED=set(C)
+REQUIRED={"recording"}  # Other core tables may be absent when they contain no rows; derived tables are not in mbdump.tar.bz2.
 REL={
 "l_artist_recording":("entity1","entity0","artist"),"l_recording_work":("entity0","entity1","work"),
 "l_recording_url":("entity0","entity1","url"),"l_event_recording":("entity1","entity0","event"),
@@ -121,7 +121,7 @@ def stage(archive,tmp,expected):
                     found.add(t); print("Staged",t,flush=True)
     if not schema or not schema.isdigit() or int(schema)!=expected: raise ValueError(f"Expected schema {expected}, found {schema!r}")
     missing=REQUIRED-found
-    if missing: raise ValueError("Missing required dump tables: "+", ".join(sorted(missing)))
+    if missing: raise ValueError("Missing required core dump tables: "+", ".join(sorted(missing)))
     return int(schema),replication,found
 
 def select(t,tmp,out,predicate,cb=None,counts=None):
@@ -254,13 +254,11 @@ def main():
         select("work",tmp,out,lambda r: val(r,"work","id") in works,
             lambda r: type_ids["work_type"].add(val(r,"work","type")) if val(r,"work","type") else None,counts)
         select("isrc",tmp,out,lambda r: val(r,"isrc","recording") in recids,counts=counts)
-        select("recording_first_release_date",tmp,out,lambda r: val(r,"recording_first_release_date","recording") in recids,counts=counts)
         def country(r):
             x=val(r,"release_country","country")
             if x: areas.add(x)
         select("release_country",tmp,out,lambda r: val(r,"release_country","release") in releases,country,counts)
         select("release_unknown_country",tmp,out,lambda r: val(r,"release_unknown_country","release") in releases,counts=counts)
-        select("release_first_release_date",tmp,out,lambda r: val(r,"release_first_release_date","release") in releases,counts=counts)
         select("url",tmp,out,lambda r: val(r,"url","id") in urls,counts=counts)
         select("link",tmp,out,lambda r: val(r,"link","id") in links,
             lambda r: linktypes.add(val(r,"link","link_type")) if val(r,"link","link_type") else None,counts)
