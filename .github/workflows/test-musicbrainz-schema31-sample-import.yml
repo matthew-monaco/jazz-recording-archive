@@ -87,6 +87,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          echo "Testing repository commit: $(git rev-parse HEAD)"
           psql "$DATABASE_URL" -X -A -t -c \
             "SELECT tablename FROM pg_tables WHERE schemaname = 'musicbrainz'" \
             > "$RUNNER_TEMP/core-tables.txt"
