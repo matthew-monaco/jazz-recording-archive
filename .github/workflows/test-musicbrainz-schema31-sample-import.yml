@@ -10,6 +10,14 @@ on:
       - 'database/queries/**'
       - 'tests/**'
       - '.github/workflows/test-musicbrainz-schema31-sample-import.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'scripts/**'
+      - 'database/queries/**'
+      - 'tests/**'
+      - '.github/workflows/test-musicbrainz-schema31-sample-import.yml'
   workflow_dispatch:
 
 permissions:
@@ -175,7 +183,13 @@ jobs:
                   rows = list(csv.reader(f))
               if not rows or not rows[0]:
                   raise SystemExit(f"Missing CSV header: {name}")
-              print(f"{name}: {max(0, len(rows)-1)} rows; {len(rows[0])} columns")
+              width = len(rows[0])
+              malformed = [i + 1 for i, row in enumerate(rows[1:], start=1) if len(row) != width]
+              if malformed:
+                  raise SystemExit(f"Malformed CSV rows in {name}: {malformed[:5]}")
+              if name == "musicbrainz_recording_core.csv" and len(rows) < 2:
+                  raise SystemExit("Core export returned no seeded recording rows.")
+              print(f"{name}: {len(rows)-1} rows; {width} columns")
           PY
       - name: Confirm production archive is untouched
         run: git diff --exit-code origin/main -- src/data/archive.json src/App.tsx
